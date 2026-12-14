@@ -1,0 +1,14 @@
+{
+  "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/lora": "^5.3.1",
+    "lucide-static": "^1.91.0",
+    "postcss": "^8.5.35",
+    "postcss-value-parser": "^4.2.0",
+    "prettier": "^3.10.3"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check"
+  }
+}

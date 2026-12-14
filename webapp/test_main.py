@@ -1,0 +1,82 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import httpx
+from fastapi.testclient import TestClient
+
+import main
+
+
+class ApplicationTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.enterContext(patch.object(main, "DATA", self.folder))
+        self.enterContext(patch.object(main, "lan_password", None))
+        self.client = self.enterContext(TestClient(main.app))
+        self.book = dict(id='example_book', name='Mùa thu.txt', size=5, isFolder=False, mimeType='text/plain')
+        self.mark = dict(key='book_example_book', name='Mùa thu', page=4, offset=.75, position='Trang 5 / 7')
+
+    def test_resume_survives_unpin(self):
+        with patch('catalog.get_file', return_value=self.book):
+            self.client.put('/api/shelf/example_book').raise_for_status()
+        self.client.post('/api/progress', json=self.mark).raise_for_status()
+        self.assertEqual(self.client.get('/api/shelf').json(), [self.book])
+        self.client.delete('/api/shelf/example_book').raise_for_status()
+        self.assertEqual(self.client.get('/api/shelf').json(), [])
+        stored = self.client.get('/api/progress').json()[self.mark['key']]
+        self.assertEqual((stored['page'],stored['offset']), (4,.75))
+
+    def test_existing_state_is_preserved(self):
+        path = self.folder / 'progress.json'
+        path.write_text(json.dumps({'book_old': {'position':'Trang 45'}}))
+        self.client.post('/api/progress',json=self.mark).raise_for_status()
+        self.assertIn('book_old',json.loads(path.read_text(encoding='utf8')))
+        path.write_text('{')
+        self.assertEqual(self.client.post('/api/progress',json=self.mark).status_code,500)
+        self.assertEqual(path.read_text(),'{')
+
+    def test_limits(self):
+        for invalid in [dict(page=-1),dict(offset=1.1),dict(key='unknown')]:
+            self.assertEqual(self.client.post('/api/progress',json={**self.mark,**invalid}).status_code,422)
+        self.assertEqual(self.client.post('/api/progress',json=self.mark,headers={'Origin':'https://example.org'}).status_code,403)
+        self.assertEqual(self.client.get('/',headers={'Host':'example.org'}).status_code,403)
+        self.assertEqual(self.client.get('/token.json').status_code,404)
+
+    def test_local_network_login(self):
+        with patch.object(main, 'lan_password', 'example'):
+            self.assertEqual(self.client.get('/api/sources').status_code,401)
+            self.client.get('/api/sources',auth=('ong','example')).raise_for_status()
+
+    def test_web_links(self):
+        self.assertIsNone(main.shortcut(b'URL=javascript:alert(1)'))
+        self.assertEqual(main.shortcut(b'[InternetShortcut]\nURL=https://example.org/\r\n'),'https://example.org/')
+
+    def test_watch_position(self):
+        item = dict(id="VIDEO_ID_01", title="Bài hát")
+        record = dict(id=item["id"], playlist="PLAYLIST_ID", name="", source="youtube",
+                      seconds=37.5, duration=120)
+        with patch("catalog.playlists", return_value=[dict(id=record["playlist"], items=[item])]):
+            self.client.post("/api/watching", json=record).raise_for_status()
+            for invalid in [dict(seconds=130), dict(id="VIDEO_ID_02"), dict(playlist="")]:
+                self.assertEqual(self.client.post("/api/watching", json={**record, **invalid}).status_code, 400)
+        saved = self.client.get("/api/watching").json()["youtube_VIDEO_ID_01"]
+        self.assertEqual((saved["name"], saved["seconds"]), (item["title"], 37.5))
+
+    def test_video_seek(self):
+        def respond(req):
+            self.assertEqual(req.headers['range'],'bytes=0-1')
+            return httpx.Response(206,headers={'Content-Range':'bytes 0-1/40'},content=b'ab')
+
+        url='/api/drive/file/example_video/media'
+        with patch('catalog.get_file',return_value={'mimeType':'video/mp4'}), \
+             patch('catalog._token',return_value='test'), \
+             httpx.Client(transport=httpx.MockTransport(respond)) as client, patch('catalog._client',client):
+            response=self.client.get(url,headers={'Range':'bytes=0-1'})
+            self.assertEqual(response.status_code,206)
+            self.assertEqual(response.headers['content-range'],'bytes 0-1/40')
+            self.assertEqual(response.content,b'ab')
+            self.assertEqual(self.client.get(url,headers={'Range':'bad'}).status_code,416)

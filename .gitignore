@@ -1,0 +1,9 @@
+token.json
+client_secret.json
+.env
+__pycache__/
+drive_map.json
+/*
+!/.gitignore
+!/README.md
+!/webapp/

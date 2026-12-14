@@ -1,0 +1,403 @@
+import { $, all, button, icon, stored, store, api, folder, el, retry, selected, collapse } from './ui.js'
+import { marks, syncMarks } from './reader.js'
+import { savedVideos, syncVideo, remember, unfinished, startTime, timeLabel, rail } from './recent.js'
+import { setupSearch } from './search.js'
+import { showBooks, resumeBook } from './books.js'
+
+all('[data-icon]').forEach((node) => node.replaceWith(icon(node.dataset.icon)))
+const root = document.documentElement
+new ResizeObserver(([entry]) => {
+  if (entry.contentRect.height) {
+    const height = entry.target.getBoundingClientRect().height
+    root.style.setProperty('--header-actual', height / parseFloat(getComputedStyle(root).fontSize) + 'rem')
+  }
+}).observe($('#header'))
+const narrow = matchMedia('(max-width: ' + getComputedStyle(root).getPropertyValue('--screen-compact') + ')')
+function sidebars() {
+  for (const head of all('.side-head')) {
+    head.disabled = !narrow.matches
+    head.setAttribute('aria-expanded', String(head.disabled))
+    head.onclick = () =>
+      head.setAttribute('aria-expanded', String(head.getAttribute('aria-expanded') !== 'true'))
+  }
+}
+sidebars()
+narrow.addEventListener('change', sidebars)
+
+const scales = ['small', 'base', 'big', 'huge']
+let size = stored('scale', 1)
+function adjust(delta) {
+  size = Math.min(scales.length - 1, Math.max(0, size + delta))
+  root.dataset.scale = scales[size]
+  root.style.fontSize = 'var(--font-' + scales[size] + ')'
+  $('#smaller').disabled = size === 0
+  $('#larger').disabled = size === scales.length - 1
+  store('scale', size)
+}
+$('#smaller').onclick = () => adjust(-1)
+$('#larger').onclick = () => adjust(1)
+adjust(0)
+const system = matchMedia('(prefers-color-scheme: dark)')
+function theme() {
+  const current = stored('theme', null)
+  if (current) root.dataset.theme = current
+  const dark = current ? current === 'dark' : system.matches
+  $('#theme').replaceChildren(icon(dark ? 'sun' : 'moon'), dark ? 'Nền sáng' : 'Nền tối')
+  $('#theme').setAttribute('aria-label', dark ? 'Dùng nền sáng' : 'Dùng nền tối')
+  $('#theme').onclick = () => {
+    store('theme', dark ? 'light' : 'dark')
+    theme()
+  }
+}
+system.addEventListener('change', theme)
+theme()
+
+let lists = [],
+  current,
+  track = 0,
+  player
+const thumbnail = (id, quality = 'mqdefault') => 'https://i.ytimg.com/vi/' + id + '/' + quality + '.jpg'
+function art(item, large = false) {
+  const img = el('img')
+  img.alt = ''
+  img.loading = large ? 'eager' : 'lazy'
+  img.onerror = () => {
+    img.onerror = null
+    img.src = '/static/hanoi.webp'
+  }
+  img.src = large && item.poster ? item.poster : thumbnail(item.id, large ? 'hqdefault' : 'mqdefault')
+  return img
+}
+function updateTitle(i) {
+  track = i
+  const item = current.items[i]
+  $('#title').textContent = item.title
+  $('#series').replaceChildren(
+    icon('music-2'),
+    current.name,
+    el('span', '', '·  ' + (i + 1) + ' / ' + current.items.length),
+  )
+  $('#youtube').href = 'https://www.youtube.com/watch?v=' + item.id + '&list=' + current.id
+  all('#tracks button').forEach((node, n) => selected(node, n === i))
+}
+let playing = null
+const videoItem = () => ({
+  source: 'youtube',
+  id: current.items[track].id,
+  name: current.items[track].title,
+  playlist: current.id,
+})
+const stage = $('#stage'),
+  settings = $('#settings-dialog'),
+  modal = $('#backup')
+const errorBox = el('p', 'status')
+errorBox.id = 'video-error'
+errorBox.setAttribute('role', 'status')
+errorBox.hidden = true
+stage.after(errorBox)
+function errorNotice(msg) {
+  errorBox.textContent = msg
+  errorBox.hidden = false
+}
+function capture(ended = false) {
+  if (!playing || !player?.getDuration) return
+  const id = player.getVideoData?.()?.video_id
+  if (id && id !== playing.id) return
+  remember(playing, player.getCurrentTime(), player.getDuration(), ended)
+}
+function collect() {
+  capture()
+  for (const video of all('video')) video.snapshot?.()
+}
+setInterval(collect, 5000)
+window.addEventListener('pagehide', collect)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) collect()
+})
+function stop() {
+  collect()
+  playing = null
+  const last = player
+  player = null
+  last?.destroy?.()
+  stage.replaceChildren()
+  errorBox.hidden = true
+}
+function poster() {
+  stop()
+  const item = current.items[track]
+  const start = button('poster', () => play(track), art(item, true), $('#youtube .yt').cloneNode(true))
+  start.setAttribute('aria-label', 'Phát ' + item.title)
+  stage.append(start)
+}
+function playDrive(file, container, backup = false) {
+  const video = el('video')
+  video.controls = video.autoplay = video.playsInline = true
+  video.title = file.name
+  const resume = startTime(file)
+  video.onloadedmetadata = () => {
+    if (resume && resume < video.duration - 1) video.currentTime = resume
+  }
+  video.snapshot = () => remember(file, video.currentTime, video.duration, video.ended)
+  video.onpause = video.snapshot
+  video.onended = () => {
+    video.snapshot()
+    if (backup && track + 1 < current.items.length) play(track + 1)
+    else refreshWatching()
+  }
+  video.src = '/api/drive/file/' + (backup ? current.items[track].backup : file.id) + '/media'
+  video.onerror = () => {
+    if (!video.isConnected) return
+    if (backup) errorNotice('Chưa phát được bản dự phòng. Ông có thể đổi nguồn trong Cài đặt.')
+    else {
+      const link = el('a', 'outline', 'Mở tệp trên Drive', icon('external-link'))
+      link.href = 'https://drive.google.com/file/d/' + file.id + '/view'
+      link.target = '_blank'
+      link.rel = 'noopener'
+      container.replaceChildren(link)
+    }
+  }
+  container.querySelector('video')?.snapshot?.()
+  container.replaceChildren(video)
+}
+function failed(code) {
+  const item = current.items[track]
+  const blocked = code === 101 || code === 150
+  const reason = blocked
+    ? 'YouTube không cho phát bài này trong ứng dụng.'
+    : code === 100
+      ? 'Bài này đã bị gỡ hoặc đặt riêng tư.'
+      : code === 153
+        ? 'YouTube không xác minh được trang phát.'
+        : 'YouTube chưa phát được bài này.'
+  if (item.backup && stored('useBackup', true)) {
+    const file = videoItem()
+    stop()
+    playDrive(file, stage, true)
+    errorNotice('Đã chuyển sang bản dự phòng vì YouTube không phát được.')
+  } else errorNotice(reason + ' Mã ' + code + '. Chọn bài khác hoặc đổi nguồn trong Cài đặt.')
+}
+function attachPlayer() {
+  const node = $('#stage iframe')
+  if (!node || player || !window.YT?.Player) return
+  player = new YT.Player(node, {
+    events: {
+      onStateChange(e) {
+        if (e.target !== player) return
+        if (e.data === YT.PlayerState.PLAYING) {
+          const index = current.items.findIndex((x) => x.id === e.target.getVideoData()?.video_id)
+          if (index >= 0) updateTitle(index)
+          playing = videoItem()
+          errorBox.hidden = true
+        }
+        if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) {
+          capture(e.data === YT.PlayerState.ENDED)
+          if (e.data === YT.PlayerState.ENDED) playing = null
+          refreshWatching()
+        }
+      },
+      onError(e) {
+        if (e.target === player) failed(e.data)
+      },
+    },
+  })
+}
+window.onYouTubeIframeAPIReady = attachPlayer
+function play(i) {
+  stop()
+  updateTitle((i + current.items.length) % current.items.length)
+  const item = videoItem()
+  const query = new URLSearchParams({
+    listType: 'playlist',
+    list: current.id,
+    playsinline: 1,
+    enablejsapi: 1,
+    autoplay: 1,
+    origin: location.origin,
+  })
+  const seconds = Math.floor(startTime(item))
+  if (seconds) query.set('start', seconds)
+  const node = el('iframe')
+  node.title = item.name
+  node.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture'
+  node.allowFullscreen = true
+  node.src = 'https://www.youtube.com/embed/' + item.id + '?' + query
+  stage.append(node)
+  if (!$('#yt-api')) {
+    const script = el('script')
+    script.id = 'yt-api'
+    script.src = 'https://www.youtube.com/iframe_api'
+    document.head.append(script)
+  } else attachPlayer()
+  if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView()
+}
+function choose(index, auto = false, position = 0) {
+  stop()
+  current = lists[index]
+  all('#playlists button').forEach((node, n) => {
+    selected(node, n === index)
+    node.lastChild.toggleAttribute('hidden', n !== index)
+  })
+  $('#tracks').replaceChildren(
+    ...current.items.map((item, i) => button('', () => play(i), art(item), item.title, icon('circle-play'))),
+  )
+  updateTitle(position)
+  collapse()
+  if (auto) play(position)
+  else poster()
+}
+function openResult(file) {
+  if (file.source === 'book') {
+    switchTab(true)
+    resumeBook(file)
+    return
+  }
+  switchTab(false)
+  const index = lists.findIndex((p) => p.id === file.playlist)
+  if (file.source === 'drive') {
+    if (index >= 0) choose(index)
+    poster()
+    modal.showModal()
+    $('#folder-link').hidden = true
+    $('#drive-list').textContent = file.name
+    playDrive(file, $('#drive-media'))
+  } else if (index >= 0) {
+    const position = lists[index].items.findIndex((v) => v.id === file.id)
+    if (position >= 0) choose(index, true, position)
+  }
+}
+function refreshWatching() {
+  const cards = Object.values(savedVideos)
+    .filter(unfinished)
+    .sort((a, b) => b.updated - a.updated)
+    .slice(0, 3)
+    .map((file) => {
+      const image = file.source === 'youtube' ? art(file) : el('span', 'mini-book', icon('monitor-play'))
+      return {
+        title: file.name,
+        art: image,
+        meta: timeLabel(file.seconds) + ' / ' + timeLabel(file.duration),
+        ratio: file.seconds / file.duration,
+        action: () => openResult(file),
+      }
+    })
+  rail('#watching', 'Tiếp tục xem', cards)
+}
+async function loadVideo() {
+  try {
+    lists = await api('playlists')
+    $('#count').textContent = lists.length
+    $('#playlists').replaceChildren(
+      ...lists.map((list, i) => {
+        const cover = el('span', 'cover')
+        const tile = list.cover ?? 0
+        cover.style.setProperty('--x', (tile % 3) * 50 + '%')
+        cover.style.setProperty('--y', Math.floor(tile / 3) * 50 + '%')
+        return button(
+          '',
+          () => choose(i, true),
+          cover,
+          el('span', 'label', list.name, el('small', '', list.items.length + ' video')),
+          icon('audio-lines'),
+        )
+      }),
+    )
+    $('#video-main').hidden = false
+    choose(0)
+    await Promise.all([syncVideo(), syncMarks()])
+    refreshWatching()
+    if (location.hash === '#doc-sach') {
+      const latest = Object.entries(marks)
+        .filter(([k, m]) => k.startsWith('book_') && m?.name)
+        .sort((a, b) => b[1].updated - a[1].updated)
+      const last = latest.find(([key]) => key === 'book_' + history.state?.fileId) || latest[0]
+      switchTab(true)
+      if (last) resumeBook({ id: last[0].slice(5), name: last[1].name }, true)
+    }
+  } catch (e) {
+    retry($('#playlists'), e, loadVideo)
+  }
+}
+$('#next').onclick = () => play(track + 1)
+$('#previous').onclick = () => play(track - 1)
+let driveRequest = 0
+async function showBackup(path) {
+  const ticket = ++driveRequest
+  const list = $('#drive-list')
+  const id = path.at(-1)
+  $('#folder-link').hidden = false
+  $('#folder-link').href = 'https://drive.google.com/drive/folders/' + id
+  $('#drive-media video')?.snapshot?.()
+  $('#drive-media').replaceChildren()
+  list.textContent = 'Đang tải danh sách…'
+  try {
+    const files = await folder(id)
+    if (ticket !== driveRequest) return
+    list.replaceChildren()
+    if (path.length > 1)
+      list.append(button('', () => showBackup(path.slice(0, -1)), icon('arrow-left'), 'Trở lại'))
+    for (const f of files) {
+      if (f.isFolder) list.append(button('', () => showBackup([...path, f.id]), icon('folder'), f.name))
+      else if (/^(video|audio)\//.test(f.mimeType)) {
+        list.append(
+          button(
+            '',
+            () => {
+              playDrive({ source: 'drive', name: f.name, id: f.id, playlist: current.id }, $('#drive-media'))
+              all('#drive-list button').forEach((b) => selected(b, b.textContent === f.name))
+              modal.scrollTop = 0
+            },
+            icon('circle-play'),
+            f.name,
+          ),
+        )
+      }
+    }
+    if (!files.length) list.append('Thư mục trống.')
+  } catch (e) {
+    if (ticket === driveRequest) retry(list, e, () => showBackup(path))
+  }
+}
+$('#settings-open').onclick = () => {
+  $('#play-options').hidden = !current || $('#videos').hidden
+  $('#settings-name').textContent = current?.items[track]?.title || ''
+  $('#use-backup').checked = stored('useBackup', true)
+  settings.showModal()
+}
+$('#use-backup').onchange = (e) => store('useBackup', e.target.checked)
+$('#settings-close').onclick = () => settings.close()
+$('#youtube').onclick = () => {
+  settings.close()
+  poster()
+}
+$('#drive').onclick = () => {
+  settings.close()
+  poster()
+  modal.showModal()
+  showBackup([current.folderId])
+}
+$('#close').onclick = () => modal.close()
+modal.onclose = () => {
+  driveRequest++
+  $('#drive-media video')?.snapshot?.()
+  $('#drive-media').replaceChildren()
+  refreshWatching()
+}
+function switchTab(books) {
+  $('#video-tab').setAttribute('aria-pressed', !books)
+  $('#book-tab').setAttribute('aria-pressed', books)
+  $('#videos').hidden = books
+  $('#books').hidden = !books
+  if (books) {
+    if (current) poster()
+    showBooks()
+  } else {
+    refreshWatching()
+    syncVideo().then(refreshWatching)
+  }
+  collapse()
+}
+$('#book-tab').onclick = () => switchTab(true)
+$('#video-tab').onclick = () => switchTab(false)
+setupSearch(openResult)
+loadVideo()

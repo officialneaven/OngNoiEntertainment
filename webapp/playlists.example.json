@@ -1,0 +1,15 @@
+[
+  {
+    "id": "PLAYLIST_ID",
+    "name": "Nhạc Việt Nam",
+    "folderId": "BACKUP_FOLDER_ID",
+    "cover": 0,
+    "items": [
+      {
+        "id": "VIDEO_ID_01",
+        "title": "Bài hát mẫu",
+        "poster": "/static/hanoi.webp"
+      }
+    ]
+  }
+]

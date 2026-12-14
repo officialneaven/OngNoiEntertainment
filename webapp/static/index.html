@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Góc của Ông</title>
+    <link rel="icon" href="/static/mark.svg" />
+    <link rel="stylesheet" href="/static/fonts.css" />
+    <link rel="stylesheet" href="/static/tokens.css" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <header id="header">
+      <div class="shell bar">
+        <div class="brand"><img src="/static/mark.svg" alt="" />Góc của Ông</div>
+        <nav aria-label="Chức năng chính">
+          <button id="video-tab" aria-pressed="true"><i data-icon="circle-play"></i>Xem video</button>
+          <button id="book-tab" aria-pressed="false"><i data-icon="book-open"></i>Đọc sách</button>
+        </nav>
+        <form id="search" role="search" autocomplete="off">
+          <i data-icon="search"></i>
+          <input
+            id="query"
+            type="search"
+            placeholder="Tìm video, sách…"
+            aria-label="Tìm video và sách trong toàn bộ thư viện"
+            maxlength="150"
+            aria-controls="suggestions"
+            aria-expanded="false"
+            role="combobox"
+            aria-autocomplete="list"
+          />
+          <div id="suggestions" hidden>
+            <div id="search-status" role="status"></div>
+            <div id="matches" role="listbox" aria-label="Gợi ý"></div>
+            <button type="button" id="more-matches" hidden>Xem thêm</button>
+          </div>
+        </form>
+        <div class="settings">
+          <div class="scale">
+            <button id="smaller" aria-label="Giảm cỡ chữ">A−</button>
+            <button id="larger" aria-label="Tăng cỡ chữ">A+</button>
+          </div>
+          <button id="settings-open" class="square" aria-label="Cài đặt" title="Cài đặt">
+            <i data-icon="settings"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="shell" id="home">
+      <div id="videos" class="workspace">
+        <aside id="video-sidebar">
+          <section id="watching" class="resume" hidden></section>
+          <div class="panel sidebar">
+            <button class="side-head" aria-controls="playlists" aria-expanded="true">
+              <i data-icon="list-music"></i>Danh sách phát <span id="count" class="badge"></span
+              ><i data-icon="chevron-down"></i>
+            </button>
+            <div class="side-body" id="playlists">Đang tải…</div>
+          </div>
+        </aside>
+        <section id="video-main" aria-label="Trình phát" hidden>
+          <div id="stage"></div>
+          <div class="now">
+            <div class="track" aria-live="polite">
+              <div id="series" class="meta"></div>
+              <h1 id="title"></h1>
+            </div>
+            <div class="transport">
+              <button class="outline" id="previous"><i data-icon="skip-back"></i>Bài trước</button>
+              <button class="primary" id="next">Bài sau<i data-icon="skip-forward"></i></button>
+            </div>
+          </div>
+          <div class="queue">
+            <h2>Trong danh sách</h2>
+            <div id="tracks"></div>
+          </div>
+        </section>
+      </div>
+      <div id="books" class="workspace" hidden>
+        <aside class="panel sidebar">
+          <button class="side-head" aria-controls="shelves" aria-expanded="true">
+            <i data-icon="library"></i>Danh mục sách<i data-icon="chevron-down"></i>
+          </button>
+          <div id="shelves" class="side-body">
+            <div id="pinned">
+              <button id="mine"><i data-icon="book-marked"></i>Sách của tôi<i data-icon="pin"></i></button>
+              <button id="library"><i data-icon="library"></i>Kho sách</button>
+            </div>
+            <div id="categories"></div>
+          </div>
+        </aside>
+        <section id="book-main">
+          <section id="reading" class="resume" hidden></section>
+          <div id="crumbs"></div>
+          <h1 id="heading">Sách của tôi</h1>
+          <div id="results" role="status"></div>
+          <div id="grid"></div>
+          <button id="more" class="outline" hidden>Xem thêm<i data-icon="chevron-down"></i></button>
+        </section>
+      </div>
+    </main>
+    <section id="reader" hidden aria-label="Trình đọc sách">
+      <div class="tools">
+        <button id="back"><i data-icon="arrow-left"></i>Trở lại</button>
+        <div id="book-heading">
+          <button id="contents-toggle" class="outline" aria-controls="contents" aria-expanded="false">
+            <i data-icon="menu"></i>Mục lục
+          </button>
+          <h1 id="book-title"></h1>
+        </div>
+        <div class="scale">
+          <button id="decrease" aria-label="Thu nhỏ trang sách">A−</button>
+          <button id="increase" aria-label="Phóng to trang sách">A+</button>
+        </div>
+        <button class="outline" id="original" hidden>Bản gốc</button>
+        <button class="primary" id="save"><i data-icon="bookmark"></i>Đánh dấu</button>
+      </div>
+      <div id="reading-area">
+        <aside id="contents" aria-label="Mục lục sách" hidden>
+          <div class="contents-head">
+            <h2>Mục lục</h2>
+            <span class="badge" id="chapter-count"></span>
+            <button id="hide-contents" class="square" aria-label="Đóng mục lục"><i data-icon="x"></i></button>
+          </div>
+          <input
+            type="search"
+            id="chapter-filter"
+            aria-label="Tìm chương theo số hoặc tên"
+            placeholder="Tìm số hoặc tên chương"
+            hidden
+          />
+          <div id="chapters"></div>
+          <div id="chapter-steps" hidden>
+            <button id="prev-chapter" class="outline" aria-label="Mục trước">
+              <i data-icon="chevron-left"></i>Trước
+            </button>
+            <button id="next-chapter" class="primary" aria-label="Mục sau">
+              Sau<i data-icon="chevron-right"></i>
+            </button>
+          </div>
+        </aside>
+        <div id="paper" tabindex="0" aria-label="Nội dung trang"></div>
+      </div>
+      <footer>
+        <div id="saved" role="status"></div>
+        <div id="pager">
+          <button id="prev-page" class="outline" aria-label="Trang trước">
+            <i data-icon="chevron-left"></i><span>Trang trước</span>
+          </button>
+          <form id="jump">
+            <label for="number">Trang</label
+            ><input
+              type="number"
+              id="number"
+              min="1"
+              inputmode="numeric"
+              required
+              aria-label="Đến trang"
+            /><span id="total"></span><button aria-label="Đến trang đã nhập">Đi</button>
+          </form>
+          <button id="next-page" class="primary" aria-label="Trang sau">
+            <span>Trang sau</span><i data-icon="chevron-right"></i>
+          </button>
+        </div>
+      </footer>
+    </section>
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <div class="dialog-head">
+        <h2 id="settings-title">Cài đặt</h2>
+        <button class="square" id="settings-close" aria-label="Đóng cài đặt"><i data-icon="x"></i></button>
+      </div>
+      <div class="setting-row">
+        <span>Giao diện</span
+        ><button id="theme" class="outline" aria-label="Đổi màu nền"><i data-icon="moon"></i></button>
+      </div>
+      <div id="play-options">
+        <label class="setting-row"
+          ><input type="checkbox" id="use-backup" />Tự chuyển sang bản dự phòng khi có</label
+        >
+        <h3>Nguồn phát video</h3>
+        <p id="settings-name"></p>
+        <div class="options">
+          <a id="youtube" target="_blank" rel="noopener"
+            ><svg class="yt" viewBox="0 0 28 20" aria-hidden="true">
+              <rect width="28" height="20" rx="5" />
+              <path d="M11 5L19 10L11 15Z" /></svg
+            >Mở YouTube<i data-icon="external-link"></i
+          ></a>
+          <button id="drive">
+            <svg class="drive" viewBox="0 0 32 28" aria-hidden="true">
+              <path d="M10 0h11l11 19H21Z" />
+              <path d="M0 19 10 0l5.5 9.5L5 28Z" />
+              <path d="M5 28l5-9h22l-5 9Z" /></svg
+            >Xem từ Drive
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="backup">
+      <div class="dialog-head">
+        <h2>Video trên Drive</h2>
+        <button class="square" id="close" aria-label="Đóng"><i data-icon="x"></i></button>
+      </div>
+      <div id="drive-media"></div>
+      <div id="drive-list"></div>
+      <a id="folder-link" target="_blank" rel="noopener"
+        >Mở thư mục trên Drive<i data-icon="external-link"></i
+      ></a>
+    </dialog>
+    <noscript>Vui lòng bật JavaScript để xem video và đọc sách.</noscript>
+  </body>
+</html>

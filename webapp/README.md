@@ -1,0 +1,36 @@
+# Góc của Ông
+
+## Mở ứng dụng
+
+- Trên máy này, chạy **run.bat** và mở [Góc của Ông](http://127.0.0.1:8000). Nếu máy chủ đang chạy, chỉ mở liên kết.
+- Trên điện thoại, máy tính bảng hoặc máy khác, cho thiết bị vào cùng Wi-Fi gia đình. Chạy **run-lan.bat** trên máy chứa ứng dụng. Mở địa chỉ cổng 8012 hiện trong cửa sổ trên thiết bị đó, dùng tên **ong** và mật khẩu tạm hiển thị tại máy chủ. Để máy chủ chạy khi sử dụng. Nhấn Ctrl+C để dừng.
+- Chỉ dùng chế độ mạng trên Wi-Fi riêng đáng tin. Kết nối HTTP nội bộ chưa mã hóa. Không mở cổng ra Internet. Nếu Windows hỏi về tường lửa, chỉ chọn mạng riêng. Mật khẩu đổi sau mỗi lần chạy lại. Người đăng nhập dùng chung một tủ và một lịch sử đọc.
+- Cần kết nối mạng để tải sách từ Drive và phát video. Máy chủ sử dụng thông tin OAuth ở thư mục cha, thiết bị xem không cần nhận token Google.
+
+## Cách dùng
+
+Chọn **Xem video** rồi chọn danh sách bên trái hoặc mở **Danh sách phát** trên điện thoại. Hàng **Tiếp tục xem** nằm trên cả danh sách và trình phát khi có bài xem dở. Nhấn thẻ để xem tiếp. Trong **Cài đặt** có thể bật tự chuyển sang bản dự phòng khi YouTube báo lỗi, chọn **Mở YouTube** hoặc **Xem từ Drive**. Chỉ tự chuyển được khi bài có tệp dự phòng tương ứng.
+
+Ô tìm kiếm trên thanh đầu trang tra tên sách, video và danh sách phát, hỗ trợ tiếng Việt không dấu. Biểu tượng cho biết loại kết quả. Chọn một mục để mở tại vị trí đã lưu hoặc từ đầu. Khi mới chạy máy chủ, kết quả có thể xuất hiện dần trong vài phút.
+
+Chọn **Đọc sách** rồi chọn **Sách của tôi** hoặc một mục trong **Kho sách**. **Thêm vào tủ** lưu tham chiếu tới sách trên máy chủ. Bỏ khỏi tủ vẫn giữ dấu đọc. Các thao tác này không sửa, sao chép hoặc xóa tệp gốc trên Drive. Hàng **Tiếp tục đọc** mở lại các sách đọc dở từ cả hai nguồn.
+
+Nếu sách có mục lục hoặc tiêu đề có thể nhận diện, chọn chương, hồi hoặc truyện trong danh sách bên cạnh trang đọc. Trên màn hình nhỏ, mở mục lục để tìm và chuyển chương. Nếu chưa nhận diện được chương, dùng số trang.
+
+Khi đọc, thay đổi cỡ chữ bằng **A− / A+**, chuyển trang bằng nút hoặc phím trái, phải. Nhập số trang rồi nhấn **Đi**. Ứng dụng nhớ trang và tỷ lệ cuộn, cho phép bấm **Đánh dấu** để lưu ngay. **Đọc tiếp** tự mở lại vị trí đó. Mỗi tệp có một vị trí gần nhất. Màn hình có kích thước khác nhau có thể hiển thị lệch vài dòng.
+
+- Đọc văn bản từ EPUB, MOBI, PRC, AZW, AZW3 không khóa tương thích, PDF có chữ, TXT, MD, HTML, FB2, DOCX, ODT và Google Docs. Cách chia trang của ứng dụng có thể khác số trang bản in.
+- Xem bản gốc hoặc phóng to trang ảnh với PDF quét, XPS, CBZ và các ảnh JPEG, PNG, GIF, TIFF, BMP. Không nhận dạng chữ trong ảnh.
+- Tệp mã hóa, định dạng chưa hỗ trợ hoặc trang web ngoài có nút mở nguồn và ô ghi vị trí thủ công. Nếu bản PRC Liêu Trai bị khóa, chọn **Đọc bản EPUB**. Giới hạn tệp sách 96 MiB, văn bản và XML 16 MiB. Tệp lớn hơn có thể mở trực tiếp trên Drive.
+
+## Bảo trì
+
+Xem [cài đặt](../README.md) khi chuyển máy. Sao lưu riêng `sources.json`, `playlists.json`, `progress.json`, `watching.json` và `shelf.json` nếu có. Chỉ các thư mục đã cấu hình trong sources.json và tệp con được phục vụ. Dữ liệu thư mục và quyền được lưu đệm ngắn hạn.
+
+Trình phát nhận playlist thật của YouTube. Tiêu đề, thứ tự bài và ảnh trong giao diện lấy từ `playlists.json`. Khi danh sách thay đổi, chạy `python refresh_playlists.py` rồi khởi động lại ứng dụng. Lệnh này đọc các playlist đã cấu hình, không ghi lên YouTube.
+
+Nguồn thiết kế ở `tokens.json`, bố cục ở `layout.css`. Giao diện đã dựng sẵn và có phông chữ cục bộ. Khi chỉnh sửa, chạy `npm ci`, `npm run build`, `npm run check`. Tệp CSS trong static do build tạo. Biến và chế độ sáng/tối có trong `tokens.manifest.json`. Tranh gốc ở art, biểu tượng Lucide và phông Be Vietnam Pro, Lora kèm giấy phép trong static.
+
+Chạy `python -m unittest discover -v` để kiểm tra ngoại tuyến. Chạy `python smoke.py` với Playwright và Chromium đã cài để đọc thử nguồn thật tại cổng 8010. Dấu đọc thử được lưu trong thư mục tạm.
+
+[Báo cáo kiểm tra](docs/round02.md) · [Luồng sử dụng và dữ liệu](docs/plan/BAData/flows.drawio)
