@@ -234,6 +234,7 @@ function play(i) {
 function choose(index, auto = false, position = 0) {
   stop()
   current = lists[index]
+  $('#track-count').textContent = current.items.length
   all('#playlists button').forEach((node, n) => {
     selected(node, n === index)
     node.lastChild.toggleAttribute('hidden', n !== index)

@@ -50,8 +50,8 @@
     </header>
     <main class="shell" id="home">
       <div id="videos" class="workspace">
+        <section id="watching" class="resume" hidden></section>
         <aside id="video-sidebar">
-          <section id="watching" class="resume" hidden></section>
           <div class="panel sidebar">
             <button class="side-head" aria-controls="playlists" aria-expanded="true">
               <i data-icon="list-music"></i>Danh sách phát <span id="count" class="badge"></span
@@ -72,13 +72,17 @@
               <button class="primary" id="next">Bài sau<i data-icon="skip-forward"></i></button>
             </div>
           </div>
-          <div class="queue">
-            <h2>Trong danh sách</h2>
-            <div id="tracks"></div>
-          </div>
         </section>
+        <aside id="track-sidebar" class="panel sidebar">
+          <button class="side-head" aria-controls="tracks" aria-expanded="true">
+            <i data-icon="list-music"></i>Trong danh sách <span id="track-count" class="badge"></span
+            ><i data-icon="chevron-down"></i>
+          </button>
+          <div id="tracks" class="side-body tracks-list"></div>
+        </aside>
       </div>
       <div id="books" class="workspace" hidden>
+        <section id="reading" class="resume" hidden></section>
         <aside class="panel sidebar">
           <button class="side-head" aria-controls="shelves" aria-expanded="true">
             <i data-icon="library"></i>Danh mục sách<i data-icon="chevron-down"></i>
@@ -92,7 +96,6 @@
           </div>
         </aside>
         <section id="book-main">
-          <section id="reading" class="resume" hidden></section>
           <div id="crumbs"></div>
           <h1 id="heading">Sách của tôi</h1>
           <div id="results" role="status"></div>

@@ -188,6 +188,17 @@ nav [aria-pressed='true']:hover {
   align-items: start;
   margin: 0;
 }
+#reading {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+#videos {
+  grid-template-columns:
+    clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max))
+    minmax(0, 1fr)
+    clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max));
+}
 .panel {
   border: var(--border) solid var(--color-line);
   box-shadow: var(--shadow);
@@ -612,6 +623,9 @@ footer {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
+  #videos {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .sidebar {
     position: static;
     max-height: var(--panel-height);
@@ -783,6 +797,18 @@ footer {
   #pager label {
     display: none;
   }
+}
+.tracks-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.tracks-list button {
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.tracks-list img {
+  width: min(var(--cover), var(--queue-art));
 }
 @media (max-width: $tiny) {
   .brand img {
@@ -974,6 +1000,9 @@ footer {
   flex-direction: column;
   gap: var(--space-4);
 }
+#track-sidebar {
+  min-width: 0;
+}
 #watching {
   margin: 0;
 }
@@ -981,16 +1010,25 @@ footer {
   width: var(--video-card-width);
 }
 @media (width > $compact) {
+  #videos {
+    height: calc(var(--viewport-height) - var(--header-actual) - 2 * var(--grid-gap));
+    align-items: stretch;
+    grid-template-columns:
+      clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max))
+      minmax(0, 1fr)
+      clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max));
+  }
   #video-sidebar {
-    position: sticky;
-    top: var(--grid-gap);
-    height: max(var(--sidebar-max), var(--rail-height));
+    height: 100%;
   }
   #video-sidebar .sidebar {
     position: static;
     flex: 1;
     min-height: 0;
     max-height: none;
+  }
+  #track-sidebar {
+    height: 100%;
   }
   #playlists {
     flex: 1;
@@ -1001,26 +1039,29 @@ footer {
     flex-direction: column;
     max-height: max(45%, calc(100% - var(--hero-min) - var(--space-4)));
   }
-  #watching .resume-track {
-    flex-direction: column;
+  #video-main {
+    height: 100%;
     min-height: 0;
-    overflow: hidden auto;
-    scroll-snap-type: y proximity;
-    gap: var(--space-2);
+  }
+  #video-main .now {
+    margin-top: var(--space-3);
+    align-items: flex-start;
+  }
+  #video-main #title {
+    overflow-wrap: anywhere;
+  }
+  #stage {
+    flex: 1;
+    min-height: 0;
+    aspect-ratio: auto;
   }
   #watching .resume-card {
-    width: 100%;
+    width: var(--video-card-width);
     padding: var(--space-2);
     gap: var(--space-3);
   }
   #watching .rail-buttons {
     display: none;
-  }
-  #watching .resume-title h2 {
-    font-size: var(--font-mark);
-  }
-  #watching .resume-title {
-    margin-bottom: var(--space-2);
   }
   #watching .resume-copy {
     overflow-wrap: anywhere;
