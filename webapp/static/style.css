@@ -245,15 +245,15 @@ nav [aria-pressed='true']:hover {
   height: auto;
   min-height: max(var(--audio-bar-height), calc(var(--cover) + 2 * var(--space-1)));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 2fr);
   align-items: center;
   gap: var(--space-6);
   padding: var(--space-1) var(--grid-gap);
   border: 0;
   border-top: var(--border) solid var(--color-line);
   border-radius: 0;
-  color: var(--color-white);
-  background: var(--color-video);
+  color: var(--color-text);
+  background: var(--color-surface);
   grid-template-rows: auto;
 }
 #audio-video {
@@ -298,8 +298,8 @@ nav [aria-pressed='true']:hover {
   object-fit: cover;
 }
 .audio-copy {
-  display: grid;
-  grid-template-rows: auto auto;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
 }
@@ -318,7 +318,7 @@ nav [aria-pressed='true']:hover {
   min-height: 0;
   max-width: 100%;
   padding: 0 var(--space-2);
-  color: var(--color-white);
+  color: var(--color-secondary);
   font-size: var(--font-body);
   line-height: var(--font-tight);
 }
@@ -328,7 +328,7 @@ nav [aria-pressed='true']:hover {
   white-space: nowrap;
 }
 .audio-meta span {
-  color: color-mix(in srgb, var(--color-white) 78%, transparent);
+  color: var(--color-secondary);
 }
 .audio-controls {
   grid-column: 2;
@@ -340,7 +340,7 @@ nav [aria-pressed='true']:hover {
   flex: none;
 }
 .audio-controls .square {
-  color: var(--color-white);
+  color: var(--color-text);
   width: var(--logo);
   height: var(--logo);
   padding: 0;
@@ -349,7 +349,7 @@ nav [aria-pressed='true']:hover {
   background: transparent;
 }
 .audio-controls .square:hover {
-  background: color-mix(in srgb, var(--color-white) 14%, transparent);
+  background: var(--color-hover);
 }
 .audio-controls .audio-play-button {
   min-width: var(--logo);
@@ -372,7 +372,7 @@ nav [aria-pressed='true']:hover {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  color: var(--color-white);
+  color: var(--color-text);
   font-size: var(--font-meta);
 }
 #audio-seek {
