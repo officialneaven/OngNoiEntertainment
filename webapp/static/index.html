@@ -82,6 +82,31 @@
         </aside>
       </div>
       <div id="books" class="workspace" hidden>
+        <section id="audio-player" class="panel" hidden aria-label="Đang phát YouTube">
+          <div class="audio-meta">
+            <img id="audio-cover" alt="" />
+            <div class="audio-copy">
+              <strong id="audio-title"></strong>
+              <button id="audio-list-open" class="audio-playlist-button">
+                <span id="audio-series"></span><i data-icon="chevron-up"></i>
+              </button>
+            </div>
+          </div>
+          <div class="audio-controls">
+            <button id="audio-previous" class="square" aria-label="Bài trước"></button>
+            <button id="audio-toggle" class="primary audio-play-button" aria-label="Tạm dừng"></button>
+            <button id="audio-next" class="square" aria-label="Bài tiếp theo"></button>
+          </div>
+          <div class="audio-progress">
+            <span id="audio-time-current">0:00</span>
+            <input id="audio-seek" type="range" min="0" max="1000" value="0" aria-label="Vị trí phát" />
+            <span id="audio-time-total">0:00</span>
+          </div>
+          <div id="audio-menu" class="audio-menu" hidden>
+            <div id="audio-playlists"></div>
+            <div id="audio-tracks"></div>
+          </div>
+        </section>
         <section id="reading" class="resume" hidden></section>
         <aside class="panel sidebar">
           <button class="side-head" aria-controls="shelves" aria-expanded="true">
@@ -96,7 +121,6 @@
           </div>
         </aside>
         <section id="book-main">
-          <div id="crumbs"></div>
           <h1 id="heading">Sách của tôi</h1>
           <div id="results" role="status"></div>
           <div id="grid"></div>
@@ -104,6 +128,11 @@
         </section>
       </div>
     </main>
+    <div id="audio-video" aria-hidden="true"></div>
+    <div id="media-loading" class="media-loading" role="status" aria-live="polite" hidden>
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <span>Đang tải video…</span>
+    </div>
     <section id="reader" hidden aria-label="Trình đọc sách">
       <div class="tools">
         <button id="back"><i data-icon="arrow-left"></i>Trở lại</button>

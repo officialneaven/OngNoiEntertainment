@@ -79,6 +79,7 @@ function updateTitle(i) {
   )
   $('#youtube').href = 'https://www.youtube.com/watch?v=' + item.id + '&list=' + current.id
   all('#tracks button').forEach((node, n) => selected(node, n === i))
+  updateAudioPlayer()
 }
 let playing = null
 const videoItem = () => ({
@@ -91,6 +92,13 @@ const stage = $('#stage'),
   settings = $('#settings-dialog'),
   modal = $('#backup')
 const errorBox = el('p', 'status')
+const mediaLoading = $('#media-loading')
+let loadingTimer
+function showMediaLoading(show) {
+  clearTimeout(loadingTimer)
+  mediaLoading.hidden = !show
+  if (show) loadingTimer = setTimeout(() => (mediaLoading.hidden = true), 20_000)
+}
 errorBox.id = 'video-error'
 errorBox.setAttribute('role', 'status')
 errorBox.hidden = true
@@ -115,12 +123,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) collect()
 })
 function stop() {
+  showMediaLoading(false)
   collect()
   playing = null
   const last = player
   player = null
   last?.destroy?.()
   stage.replaceChildren()
+  $('#audio-video').replaceChildren()
+  mediaLoading.remove()
+  $('#audio-player').hidden = true
   errorBox.hidden = true
 }
 function poster() {
@@ -161,6 +173,7 @@ function playDrive(file, container, backup = false) {
   container.replaceChildren(video)
 }
 function failed(code) {
+  showMediaLoading(false)
   const item = current.items[track]
   const blocked = code === 101 || code === 150
   const reason = blocked
@@ -178,12 +191,13 @@ function failed(code) {
   } else errorNotice(reason + ' Mã ' + code + '. Chọn bài khác hoặc đổi nguồn trong Cài đặt.')
 }
 function attachPlayer() {
-  const node = $('#stage iframe')
+  const node = document.querySelector('#stage iframe, #audio-video iframe')
   if (!node || player || !window.YT?.Player) return
   player = new YT.Player(node, {
     events: {
       onStateChange(e) {
         if (e.target !== player) return
+        showMediaLoading(e.data === YT.PlayerState.BUFFERING)
         if (e.data === YT.PlayerState.PLAYING) {
           const index = current.items.findIndex((x) => x.id === e.target.getVideoData()?.video_id)
           if (index >= 0) updateTitle(index)
@@ -195,6 +209,7 @@ function attachPlayer() {
           if (e.data === YT.PlayerState.ENDED) playing = null
           refreshWatching()
         }
+        updateAudioPlayer()
       },
       onError(e) {
         if (e.target === player) failed(e.data)
@@ -222,7 +237,13 @@ function play(i) {
   node.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture'
   node.allowFullscreen = true
   node.src = 'https://www.youtube.com/embed/' + item.id + '?' + query
-  stage.append(node)
+  const target = $('#books').hidden ? stage : $('#audio-video')
+  target.replaceChildren(node)
+  if ($('#books').hidden) stage.append(mediaLoading)
+  else $('#audio-player').append(mediaLoading)
+  showMediaLoading(true)
+  $('#audio-player').hidden = target === stage
+  updateAudioPlayer()
   if (!$('#yt-api')) {
     const script = el('script')
     script.id = 'yt-api'
@@ -231,6 +252,101 @@ function play(i) {
   } else attachPlayer()
   if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView()
 }
+function movePlayer(target) {
+  const frame = document.querySelector('#stage iframe, #audio-video iframe')
+  if (frame && target) {
+    target.replaceChildren(frame)
+    if (target === stage) stage.append(mediaLoading)
+    else $('#audio-player').append(mediaLoading)
+  }
+}
+function updateAudioPlayer() {
+  const active = !$('#books').hidden && Boolean(player && current)
+  $('#audio-player').hidden = !active
+  $('#home').classList.toggle('audio-active', active)
+  if (!current) return
+  $('#audio-title').textContent = current.items[track]?.title || ''
+  $('#audio-series').textContent = current.name + ' · ' + (track + 1) + ' / ' + current.items.length
+  const item = current.items[track]
+  $('#audio-cover').src = item.poster || thumbnail(item.id)
+  const state = player?.getPlayerState?.()
+  const paused = [window.YT?.PlayerState?.PAUSED, window.YT?.PlayerState?.ENDED].includes(state)
+  $('#audio-toggle').replaceChildren(icon(paused ? 'play' : 'pause'), paused ? 'Phát' : 'Tạm dừng')
+  $('#audio-toggle').setAttribute('aria-label', paused ? 'Phát' : 'Tạm dừng')
+  fillAudioProgress()
+}
+function fillAudioProgress() {
+  const duration = player?.getDuration?.() || 0
+  const seconds = player?.getCurrentTime?.() || 0
+  $('#audio-time-current').textContent = timeLabel(seconds)
+  $('#audio-time-total').textContent = timeLabel(duration)
+  $('#audio-seek').value = duration ? Math.round((seconds / duration) * 1000) : 0
+  $('#audio-seek').disabled = !duration
+}
+setInterval(() => {
+  if (!$('#audio-player').hidden) fillAudioProgress()
+}, 1000)
+function fillAudioList() {
+  $('#audio-playlists').replaceChildren(
+    ...lists.map((list, index) =>
+      button(
+        'audio-choice',
+        () => {
+          choose(index, true)
+          fillAudioList()
+        },
+        icon('list-music'),
+        list.name,
+      ),
+    ),
+  )
+  $('#audio-tracks').replaceChildren(
+    ...current.items.map((item, index) =>
+      button(
+        index === track ? 'audio-choice active' : 'audio-choice',
+        () => {
+          play(index)
+          fillAudioList()
+        },
+        icon(index === track ? 'volume-2' : 'circle-play'),
+        item.title,
+      ),
+    ),
+  )
+  all('#audio-playlists button').forEach((node, index) => selected(node, lists[index].id === current.id))
+  $('#audio-tracks button.active')?.scrollIntoView({ block: 'nearest' })
+}
+$('#audio-previous').replaceChildren(icon('skip-back'))
+$('#audio-next').replaceChildren(icon('skip-forward'))
+$('#audio-toggle').onclick = () => {
+  if (player?.getPlayerState?.() === window.YT?.PlayerState?.PLAYING) player.pauseVideo()
+  else player?.playVideo()
+  setTimeout(updateAudioPlayer, 200)
+}
+$('#audio-previous').onclick = () => play(track - 1)
+$('#audio-next').onclick = () => play(track + 1)
+$('#audio-list-open').onclick = () => {
+  const menu = $('#audio-menu')
+  menu.hidden = !menu.hidden
+  if (!menu.hidden) {
+    fillAudioList()
+    $('#audio-tracks button.active')?.scrollIntoView({ block: 'nearest' })
+  }
+}
+$('#audio-seek').oninput = (event) => {
+  const duration = player?.getDuration?.() || 0
+  $('#audio-time-current').textContent = timeLabel((Number(event.target.value) / 1000) * duration)
+}
+$('#audio-seek').onchange = (event) => {
+  const duration = player?.getDuration?.() || 0
+  if (duration) player.seekTo((Number(event.target.value) / 1000) * duration, true)
+}
+document.addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('#audio-player')) $('#audio-menu').hidden = true
+})
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') $('#audio-menu').hidden = true
+})
 function choose(index, auto = false, position = 0) {
   stop()
   current = lists[index]
@@ -390,9 +506,13 @@ function switchTab(books) {
   $('#videos').hidden = books
   $('#books').hidden = !books
   if (books) {
-    if (current) poster()
+    if (player && current) movePlayer($('#audio-video'))
+    else if (current) poster()
     showBooks()
+    updateAudioPlayer()
   } else {
+    movePlayer(stage)
+    $('#audio-player').hidden = true
     refreshWatching()
     syncVideo().then(refreshWatching)
   }

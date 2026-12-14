@@ -151,11 +151,6 @@ function browse(next) {
   recentBooks()
   highlight()
   collapse()
-  $('#crumbs').replaceChildren(
-    ...path
-      .slice(0, -1)
-      .map((f, i) => button('', () => browse(path.slice(0, i + 1)), f.name, icon('chevron-right'))),
-  )
   title.textContent = path.at(-1).name
   results = []
   render()
