@@ -104,6 +104,9 @@ svg {
   padding-inline: var(--gutter);
   margin: auto;
 }
+#home {
+  padding-block: var(--grid-gap);
+}
 #header {
   background: var(--color-surface);
   border-bottom: var(--border) solid var(--color-line);
@@ -183,7 +186,7 @@ nav [aria-pressed='true']:hover {
   grid-template-columns: clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max)) minmax(0, 1fr);
   gap: var(--grid-gap);
   align-items: start;
-  margin-block: var(--grid-gap);
+  margin: 0;
 }
 .panel {
   border: var(--border) solid var(--color-line);
@@ -608,7 +611,6 @@ footer {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
-    margin-top: var(--space-4);
   }
   .sidebar {
     position: static;
