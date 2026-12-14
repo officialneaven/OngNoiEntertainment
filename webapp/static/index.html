@@ -17,6 +17,7 @@
         <nav aria-label="Chức năng chính">
           <button id="video-tab" aria-pressed="true"><i data-icon="circle-play"></i>Xem video</button>
           <button id="book-tab" aria-pressed="false"><i data-icon="book-open"></i>Đọc sách</button>
+          <a class="nav-link" href="/co-tuong">Cờ tướng</a>
         </nav>
         <form id="search" role="search" autocomplete="off">
           <i data-icon="search"></i>
@@ -82,31 +83,6 @@
         </aside>
       </div>
       <div id="books" class="workspace" hidden>
-        <section id="audio-player" class="panel" hidden aria-label="Đang phát YouTube">
-          <div class="audio-meta">
-            <img id="audio-cover" alt="" />
-            <div class="audio-copy">
-              <strong id="audio-title"></strong>
-              <button id="audio-list-open" class="audio-playlist-button">
-                <span id="audio-series"></span><i data-icon="chevron-up"></i>
-              </button>
-            </div>
-          </div>
-          <div class="audio-controls">
-            <button id="audio-previous" class="square" aria-label="Bài trước"></button>
-            <button id="audio-toggle" class="primary audio-play-button" aria-label="Tạm dừng"></button>
-            <button id="audio-next" class="square" aria-label="Bài tiếp theo"></button>
-          </div>
-          <div class="audio-progress">
-            <span id="audio-time-current">0:00</span>
-            <input id="audio-seek" type="range" min="0" max="1000" value="0" aria-label="Vị trí phát" />
-            <span id="audio-time-total">0:00</span>
-          </div>
-          <div id="audio-menu" class="audio-menu" hidden>
-            <div id="audio-playlists"></div>
-            <div id="audio-tracks"></div>
-          </div>
-        </section>
         <section id="reading" class="resume" hidden></section>
         <aside class="panel sidebar">
           <button class="side-head" aria-controls="shelves" aria-expanded="true">
@@ -128,6 +104,31 @@
         </section>
       </div>
     </main>
+    <section id="audio-player" class="panel" hidden aria-label="Đang phát YouTube">
+      <div class="audio-meta">
+        <img id="audio-cover" alt="" />
+        <div class="audio-copy">
+          <strong id="audio-title"></strong>
+          <button id="audio-list-open" class="audio-playlist-button">
+            <span id="audio-series"></span><i data-icon="chevron-up"></i>
+          </button>
+        </div>
+      </div>
+      <div class="audio-controls">
+        <button id="audio-previous" class="square" aria-label="Bài trước"></button>
+        <button id="audio-toggle" class="primary audio-play-button" aria-label="Tạm dừng"></button>
+        <button id="audio-next" class="square" aria-label="Bài tiếp theo"></button>
+      </div>
+      <div class="audio-progress">
+        <span id="audio-time-current">0:00</span>
+        <input id="audio-seek" type="range" min="0" max="1000" value="0" aria-label="Vị trí phát" />
+        <span id="audio-time-total">0:00</span>
+      </div>
+      <div id="audio-menu" class="audio-menu" hidden>
+        <div id="audio-playlists"></div>
+        <div id="audio-tracks"></div>
+      </div>
+    </section>
     <div id="audio-video" aria-hidden="true"></div>
     <div id="media-loading" class="media-loading" role="status" aria-live="polite" hidden>
       <span class="loading-spinner" aria-hidden="true"></span>

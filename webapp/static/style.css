@@ -168,6 +168,21 @@ nav button {
   gap: var(--space-3);
   padding: var(--space-3) var(--space-6);
 }
+nav a.nav-link {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--font-nav);
+  padding: var(--space-3) var(--space-6);
+  border: var(--border) solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+nav a.nav-link:hover {
+  background: var(--color-hover);
+}
 .primary,
 nav [aria-pressed='true'] {
   background: var(--color-accent);
@@ -214,7 +229,7 @@ nav [aria-pressed='true']:hover {
   margin: 0;
 }
 #home.audio-active {
-  padding-bottom: calc(var(--grid-gap) + var(--audio-bar-height));
+  padding-bottom: calc(var(--grid-gap) + var(--audio-player-actual, var(--audio-bar-height)));
 }
 #reading {
   grid-column: 1 / -1;
@@ -227,18 +242,19 @@ nav [aria-pressed='true']:hover {
   inset-block-end: 0;
   z-index: var(--z-float);
   width: 100%;
-  height: max(var(--audio-bar-height), calc(var(--cover) + 2 * var(--space-1)));
+  height: auto;
+  min-height: max(var(--audio-bar-height), calc(var(--cover) + 2 * var(--space-1)));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-6);
-  padding: var(--space-2) var(--grid-gap);
+  padding: var(--space-1) var(--grid-gap);
   border: 0;
   border-top: var(--border) solid var(--color-line);
   border-radius: 0;
   color: var(--color-white);
   background: var(--color-video);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto;
 }
 #audio-video {
   position: fixed;
@@ -283,22 +299,28 @@ nav [aria-pressed='true']:hover {
 }
 .audio-copy {
   display: grid;
+  grid-template-rows: auto auto;
   gap: var(--space-1);
   min-width: 0;
 }
 .audio-copy strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--font-mark);
+  overflow-wrap: anywhere;
+  font-size: var(--font-body);
+  line-height: var(--font-tight);
 }
 .audio-playlist-button {
   justify-content: start;
-  min-height: var(--touch);
+  min-height: 0;
   max-width: 100%;
-  padding-inline: var(--space-2);
+  padding: 0 var(--space-2);
   color: var(--color-white);
   font-size: var(--font-body);
+  line-height: var(--font-tight);
 }
 .audio-playlist-button span {
   overflow: hidden;
@@ -321,11 +343,26 @@ nav [aria-pressed='true']:hover {
   color: var(--color-white);
   width: var(--logo);
   height: var(--logo);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+}
+.audio-controls .square:hover {
+  background: color-mix(in srgb, var(--color-white) 14%, transparent);
 }
 .audio-controls .audio-play-button {
   min-width: var(--logo);
   min-height: var(--logo);
+  width: var(--logo);
+  height: var(--logo);
+  padding: 0;
+  gap: 0;
   border-radius: var(--radius-round);
+}
+.audio-controls .audio-play-button svg {
+  width: var(--icon);
+  height: var(--icon);
 }
 .audio-progress {
   grid-column: 3;
@@ -379,6 +416,19 @@ nav [aria-pressed='true']:hover {
   justify-content: start;
   text-align: left;
   overflow-wrap: anywhere;
+}
+.audio-choice .track-title,
+.tracks-list .track-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: var(--font-tight);
+}
+.tracks-list .track-title {
+  flex: 1;
 }
 #videos {
   grid-template-columns:
@@ -766,6 +816,9 @@ dialog::backdrop {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
+#reader.audio-active {
+  height: calc(var(--reader-height) - var(--audio-player-actual, var(--audio-bar-height)));
+}
 .tools,
 footer {
   background: var(--color-surface);
@@ -856,7 +909,8 @@ footer {
     grid-template-columns: minmax(0, 1fr);
   }
   #audio-player {
-    height: calc(var(--touch) * 2 + var(--space-3));
+    height: auto;
+    min-height: calc(var(--touch) * 2 + var(--space-3));
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr) min-content;
     gap: var(--space-1) var(--space-2);

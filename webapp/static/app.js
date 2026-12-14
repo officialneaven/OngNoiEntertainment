@@ -12,6 +12,11 @@ new ResizeObserver(([entry]) => {
     root.style.setProperty('--header-actual', height / parseFloat(getComputedStyle(root).fontSize) + 'rem')
   }
 }).observe($('#header'))
+new ResizeObserver(([entry]) => {
+  const viewport = window.innerHeight
+  const height = entry.target.getBoundingClientRect().height
+  if (height && viewport) root.style.setProperty('--audio-player-actual', (height / viewport) * 100 + 'dvh')
+}).observe($('#audio-player'))
 const narrow = matchMedia('(max-width: ' + getComputedStyle(root).getPropertyValue('--screen-compact') + ')')
 function sidebars() {
   for (const head of all('.side-head')) {
@@ -264,6 +269,7 @@ function updateAudioPlayer() {
   const active = !$('#books').hidden && Boolean(player && current)
   $('#audio-player').hidden = !active
   $('#home').classList.toggle('audio-active', active)
+  $('#reader').classList.toggle('audio-active', active)
   if (!current) return
   $('#audio-title').textContent = current.items[track]?.title || ''
   $('#audio-series').textContent = current.name + ' · ' + (track + 1) + ' / ' + current.items.length
@@ -271,7 +277,7 @@ function updateAudioPlayer() {
   $('#audio-cover').src = item.poster || thumbnail(item.id)
   const state = player?.getPlayerState?.()
   const paused = [window.YT?.PlayerState?.PAUSED, window.YT?.PlayerState?.ENDED].includes(state)
-  $('#audio-toggle').replaceChildren(icon(paused ? 'play' : 'pause'), paused ? 'Phát' : 'Tạm dừng')
+  $('#audio-toggle').replaceChildren(icon(paused ? 'play' : 'pause'))
   $('#audio-toggle').setAttribute('aria-label', paused ? 'Phát' : 'Tạm dừng')
   fillAudioProgress()
 }
@@ -309,7 +315,7 @@ function fillAudioList() {
           fillAudioList()
         },
         icon(index === track ? 'volume-2' : 'circle-play'),
-        item.title,
+        el('span', 'track-title', item.title),
       ),
     ),
   )
@@ -356,7 +362,9 @@ function choose(index, auto = false, position = 0) {
     node.lastChild.toggleAttribute('hidden', n !== index)
   })
   $('#tracks').replaceChildren(
-    ...current.items.map((item, i) => button('', () => play(i), art(item), item.title, icon('circle-play'))),
+    ...current.items.map((item, i) =>
+      button('', () => play(i), art(item), el('span', 'track-title', item.title), icon('circle-play')),
+    ),
   )
   updateTitle(position)
   collapse()
