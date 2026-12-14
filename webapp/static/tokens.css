@@ -72,6 +72,7 @@
   --side-width: 26dvw;
   --gutter: calc(var(--grid-unit) * 5);
   --grid-gap: calc(var(--grid-unit) * 6);
+  --viewport-height: 100dvh;
   --shadow: 0 0.125rem 0.375rem #243a2910;
   --play-shadow: 0 0.1875rem 0.75rem #25180544;
   --motion: 140ms ease;
@@ -109,6 +110,7 @@
   --font-card: 1.1875rem;
   --rail-height: calc(100dvh - 2 * var(--grid-gap) - var(--header-actual, var(--header-size)));
   --header-size: clamp(5.5rem, 7dvw, 6rem);
+  --header-actual: var(--header-size);
   --header-phone: 9.5rem;
   --frame-height: 55dvh;
   --font-mark: 1.5rem;

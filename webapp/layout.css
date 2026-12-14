@@ -1014,6 +1014,7 @@ footer {
 @media (width > $compact) {
   #videos {
     height: calc(var(--viewport-height) - var(--header-actual) - 2 * var(--grid-gap));
+    grid-template-rows: auto minmax(0, 1fr);
     align-items: stretch;
     grid-template-columns:
       clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max))
@@ -1021,7 +1022,7 @@ footer {
       clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max));
   }
   #video-sidebar {
-    height: 100%;
+    min-height: 0;
   }
   #video-sidebar .sidebar {
     position: static;
@@ -1042,7 +1043,7 @@ footer {
     max-height: max(45%, calc(100% - var(--hero-min) - var(--space-4)));
   }
   #video-main {
-    height: 100%;
+    height: auto;
     min-height: 0;
   }
   #video-main .now {
