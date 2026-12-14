@@ -1004,6 +1004,8 @@ footer {
   min-width: 0;
 }
 #watching {
+  grid-column: 1 / -1;
+  width: 100%;
   margin: 0;
 }
 #watching .resume-card {
