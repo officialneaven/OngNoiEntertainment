@@ -1041,7 +1041,7 @@ footer {
   #watching {
     display: flex;
     flex-direction: column;
-    max-height: max(45%, calc(100% - var(--hero-min) - var(--space-4)));
+    max-height: none;
   }
   #video-main {
     height: auto;
