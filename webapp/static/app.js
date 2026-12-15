@@ -544,9 +544,6 @@ modal.onclose = () => {
   $('#drive-media').replaceChildren()
   refreshWatching()
 }
-let unlocked = !staticSite
-const login = $('#library-login')
-const message = $('#login-status')
 function switchTab(view) {
   store('active-tab', view)
   const books = view === 'books'
@@ -555,8 +552,7 @@ function switchTab(view) {
   $('#book-tab').setAttribute('aria-pressed', books)
   $('#xiangqi-tab').setAttribute('aria-pressed', xiangqi)
   $('#videos').hidden = books || xiangqi
-  login.hidden = !books || unlocked
-  $('#books').hidden = !books || !unlocked
+  $('#books').hidden = !books
   $('#xiangqi').hidden = !xiangqi
   if (xiangqi) {
     $('#audio-player').hidden = true
@@ -564,7 +560,7 @@ function switchTab(view) {
   } else if (books) {
     if (player && current) movePlayer($('#audio-video'))
     else if (current) poster()
-    if (unlocked) showBooks()
+    showBooks()
     updateAudioPlayer()
   } else {
     movePlayer(stage)
@@ -580,28 +576,12 @@ $('#xiangqi-tab').onclick = () => switchTab('xiangqi')
 initXiangqi()
 
 function restoreReader() {
-  if (location.hash !== '#doc-sach' || !unlocked) return
+  if (location.hash !== '#doc-sach') return
   const latest = Object.entries(marks)
     .filter(([k, m]) => k.startsWith('book_') && m?.name)
     .sort((a, b) => b[1].updated - a[1].updated)
   const last = latest.find(([key]) => key === 'book_' + history.state?.fileId) || latest[0]
   if (last) resumeBook({ id: last[0].slice(5), name: last[1].name }, true)
-}
-function setAccess(value) {
-  unlocked = value
-  $('#query').placeholder = unlocked ? 'Tìm video, sách…' : 'Tìm video…'
-  $('#library-logout').hidden = !unlocked
-  if ($('#book-tab').getAttribute('aria-pressed') === 'true') {
-    switchTab('books')
-    restoreReader()
-  }
-}
-function sendLogin(action, password) {
-  return api(action, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  })
 }
 async function hostedSearch(term) {
   const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
@@ -609,52 +589,15 @@ async function hostedSearch(term) {
   const videos = lists.flatMap((list) => list.items
     .filter((item) => words.every((word) => plain(item.title + ' ' + list.name).includes(word)))
     .map((item) => ({ source: 'youtube', id: item.id, name: item.title, playlist: list.id })))
-  if (!unlocked) return { files: videos }
   const data = await api('drive/search?q=' + encodeURIComponent(term))
   return { ...data, files: [...videos, ...data.files] }
 }
 if (staticSite) {
   $('#drive').hidden = $('#use-backup').closest('label').hidden = $('#book-cache').hidden = true
-  const submit = login.querySelector('button')
-  const password = $('#family-password')
-  window.addEventListener('library-locked', () => location.reload())
-  login.onsubmit = async (event) => {
-    event.preventDefault()
-    submit.disabled = true
-    message.textContent = 'Đang mở tủ sách…'
-    try {
-      await sendLogin('login', password.value)
-      password.value = ''
-      message.textContent = ''
-      setAccess(true)
-    } catch (error) {
-      message.textContent = error.message
-    } finally {
-      submit.disabled = false
-    }
-  }
-  $('#library-logout').onclick = async () => {
-    try {
-      await sendLogin('logout', '')
-      location.reload()
-    } catch (error) {
-      $('#results').textContent = error.message
-    }
-  }
-  setupSearch(openResult, hostedSearch)
-  $('#query').placeholder = 'Tìm video…'
-  submit.disabled = true
-  message.textContent = 'Đang kiểm tra đăng nhập…'
-  api('session').then(({ loggedIn }) => {
-    message.textContent = ''
-    if (loggedIn) setAccess(true)
-  }).catch((error) => { message.textContent = error.message })
-    .finally(() => { submit.disabled = false })
-} else {
-  setupSearch(openResult)
 }
+setupSearch(openResult, staticSite ? hostedSearch : undefined)
 const tab = location.hash === '#doc-sach' ? 'books' : stored('active-tab', 'video')
 if (tab === 'books' || tab === 'xiangqi') switchTab(tab)
 loadVideo().then(() => {
-  if (!staticSite && !$('#books').hidden) restoreReader()
+  if (!$('#books').hidden) restoreReader()
 })

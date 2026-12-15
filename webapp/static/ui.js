@@ -56,8 +56,6 @@ export async function api(path, options = {}) {
     throw Error('Mất kết nối với máy chủ.')
   }
   if (!response.ok) {
-    if (staticSite && response.status === 401 && path !== 'login')
-      window.dispatchEvent(new Event('library-locked'))
     const error = await response.json().catch(() => null)
     throw Error(typeof error?.detail === 'string' ? error.detail : 'Chưa tải được dữ liệu.')
   }
