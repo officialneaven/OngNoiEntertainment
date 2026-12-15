@@ -238,7 +238,7 @@ let level = Number(stored('xq-level', 2000))
 if (!LEVELS[level]) level = 2000
 let thinking = false
 let playing = null
-let saveTimer
+let pendingSave = Promise.resolve()
 let engineTurnId = 0
 let engineAbort = null
 let engineError = ''
@@ -324,7 +324,7 @@ function turnStatus(state) {
 function render() {
   const state = stateAt(session.cursor)
   turnStatus(state)
-  if (staticSite && session.name) store('xq-active', {
+  if (session.name) store('xq-active', {
     id: session.id, date: session.kind === 'puzzle' ? puzzles[session.puzzle]?.date : null, cursor: session.cursor,
   })
   renderBoard(state, session.cursor > 0 ? session.moves[session.cursor - 1] : null)
@@ -617,9 +617,9 @@ function save(reply = false) {
   const id = session.id || (puzzleDate ? 'puzzle-' + puzzleDate : null)
   if (!id) return
   session.id = id
-  clearTimeout(saveTimer)
   const payload = {
     id,
+    reply,
     name: session.name,
     kind: puzzle ? 'puzzle' : 'game',
     puzzle: puzzleDate,
@@ -629,15 +629,16 @@ function save(reply = false) {
   }
   if (!backendOk) {
     const games = stored('xq-games', {})
-    games[id] = { ...payload, reply, updated: Date.now() / 1000 }
+    games[id] = { ...payload, updated: Date.now() / 1000 }
     if (!store('xq-games', games)) $('#xq-status').textContent = 'Chưa lưu được ván trên thiết bị này.'
     loadSaved()
     return
   }
-  saveTimer = setTimeout(async () => {
+  pendingSave = pendingSave.then(async () => {
     try {
       await api('games', {
         method: 'POST',
+        keepalive: true,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
@@ -648,7 +649,7 @@ function save(reply = false) {
         $('#xq-undo').title = engineError
       }
     }
-  }, 600)
+  })
 }
 
 async function loadSaved() {
@@ -672,6 +673,7 @@ async function loadSaved() {
 async function removeGame(id) {
   try {
     if (backendOk) {
+      await pendingSave
       await api('games/' + encodeURIComponent(id), { method: 'DELETE' })
     } else {
       const all = stored('xq-games', {})
@@ -683,7 +685,11 @@ async function removeGame(id) {
       session.puzzleEdited = false
       session.id = null
       openPuzzle(session.puzzle)
-    } else if (session.id === id) session.id = null
+    } else if (session.id === id) {
+      cancelEngine()
+      session.id = null
+      openPuzzle(0)
+    }
   } catch (error) {
     engineError = 'Chưa xóa được: ' + error.message
     $('#xq-undo').title = engineError
@@ -848,7 +854,8 @@ function wire() {
 
 export async function showXiangqi() {
   wire()
-  if (!puzzles.length) {
+  const first = !puzzles.length
+  if (first) {
     try {
       const response = await fetch('/static/puzzles.json')
       const data = await response.json()
@@ -857,17 +864,6 @@ export async function showXiangqi() {
         .sort((a, b) => b.date.localeCompare(a.date))
     } catch {
       puzzles = []
-    }
-    if (staticSite) {
-      await loadSaved()
-      const last = stored('xq-active', {})
-      const game = saved.find((item) => item.id === last.id)
-      const index = puzzles.findIndex((item) => item.date === last.date)
-      if (game) openGame({ ...game, cursor: last.cursor ?? game.cursor })
-      else if (puzzles.length) openPuzzle(index < 0 ? 0 : index, index < 0 ? undefined : last.cursor)
-    } else {
-      renderLists()
-      if (puzzles.length) openPuzzle(0)
     }
   }
   // Kiểm tra máy chủ; nếu không có thì dùng engine WASM + lưu trong trình duyệt.
@@ -879,10 +875,17 @@ export async function showXiangqi() {
       backendOk = false
     }
   }
+  await loadSaved()
+  if (first && !session.name) {
+    const last = stored('xq-active', {})
+    const game = saved.find((item) => item.id === last.id)
+    const index = puzzles.findIndex((item) => item.date === last.date)
+    if (game) openGame({ ...game, cursor: Math.min(last.cursor ?? game.cursor, game.moves.length) })
+    else if (puzzles.length) openPuzzle(index < 0 ? 0 : index, index < 0 ? undefined : last.cursor)
+  }
   if (!backendOk) {
     try { await initWasmEngine() } catch (e) { engineError = 'Chưa tải được máy cờ: ' + e.message }
   }
-  if (!staticSite) await loadSaved()
   render()
 }
 

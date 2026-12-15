@@ -77,7 +77,7 @@ function art(item, large = false) {
 function updateTitle(i) {
   track = i
   const item = current.items[i]
-  if (staticSite) store('last-video', { playlist: current.id, id: item.id })
+  store('last-video', { playlist: current.id, id: item.id })
   $('#title').textContent = item.title
   $('#series').replaceChildren(
     icon('music-2'),
@@ -430,7 +430,7 @@ async function loadVideo() {
       }),
     )
     $('#video-main').hidden = false
-    const lastVideo = staticSite && stored('last-video', null)
+    const lastVideo = stored('last-video', null)
     const index = Math.max(0, lists.findIndex((list) => list.id === lastVideo?.playlist))
     choose(index, false, Math.max(0, lists[index].items.findIndex((item) => item.id === lastVideo?.id)))
     await Promise.all([syncVideo(), syncMarks()])
@@ -548,7 +548,7 @@ let unlocked = !staticSite
 const login = $('#library-login')
 const message = $('#login-status')
 function switchTab(view) {
-  if (staticSite) store('active-tab', view)
+  store('active-tab', view)
   const books = view === 'books'
   const xiangqi = view === 'xiangqi'
   $('#video-tab').setAttribute('aria-pressed', view === 'video')
@@ -643,9 +643,6 @@ if (staticSite) {
   }
   setupSearch(openResult, hostedSearch)
   $('#query').placeholder = 'Tìm video…'
-  const tab = location.hash === '#doc-sach' ? 'books' : stored('active-tab', 'video')
-  if (tab === 'books' || tab === 'xiangqi') switchTab(tab)
-  loadVideo()
   submit.disabled = true
   message.textContent = 'Đang kiểm tra đăng nhập…'
   api('session').then(({ loggedIn }) => {
@@ -655,10 +652,9 @@ if (staticSite) {
     .finally(() => { submit.disabled = false })
 } else {
   setupSearch(openResult)
-  loadVideo().then(() => {
-    if (location.hash === '#doc-sach') {
-      switchTab('books')
-      restoreReader()
-    }
-  })
 }
+const tab = location.hash === '#doc-sach' ? 'books' : stored('active-tab', 'video')
+if (tab === 'books' || tab === 'xiangqi') switchTab(tab)
+loadVideo().then(() => {
+  if (!staticSite && !$('#books').hidden) restoreReader()
+})

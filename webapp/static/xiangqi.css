@@ -294,6 +294,7 @@
 }
 @media (max-width: $phone) {
   #xiangqi { grid-template-columns: minmax(0, 1fr); }
+  #xq-main { grid-row: 1; }
   #xiangqi > .sidebar:last-child { grid-column: auto; }
 }
 @media (max-width: $bar) {

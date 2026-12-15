@@ -432,6 +432,7 @@ class Game(BaseModel):
     fen: str = Field(max_length=120, pattern=r"^[rnbakcpRNBAKCP1-9/]+ [wb] - - 0 1$")
     moves: list[list[int]] = Field(default_factory=list, max_length=600)
     cursor: int = Field(default=0, ge=0, le=600)
+    reply: bool = False
 
 
 @app.get("/api/games")
