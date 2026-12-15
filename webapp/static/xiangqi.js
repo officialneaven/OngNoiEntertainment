@@ -261,21 +261,21 @@ function buildBoard() {
   for (let y = 0; y <= 9; y += 1) lines.push('M0 ' + y + 'H8')
   for (let x = 0; x <= 8; x += 1) {
     if (x === 0 || x === 8) lines.push('M' + x + ' 0V9')
-    else lines.push('M' + x + ' 0V4.5M' + x + ' 4.5V9')
+    else lines.push('M' + x + ' 0V4M' + x + ' 5V9')
   }
   lines.push('M3 0L5 2M5 0L3 2M3 7L5 9M5 7L3 9')
   const top = [1, 2, 3, 4, 5, 6, 7, 8, 9]
-    .map((n, i) => '<text class="xq-coord" x="' + i + '" y="-0.2" text-anchor="middle" font-size="0.26">' + n + '</text>')
+    .map((n, i) => '<text class="xq-coord" x="' + i + '" y="-0.61" text-anchor="middle" font-size="0.26">' + n + '</text>')
     .join('')
   const bottom = ['九', '八', '七', '六', '五', '四', '三', '二', '一']
-    .map((n, i) => '<text class="xq-coord" x="' + i + '" y="9.36" text-anchor="middle" font-size="0.26">' + n + '</text>')
+    .map((n, i) => '<text class="xq-coord" x="' + i + '" y="9.82" text-anchor="middle" font-size="0.26">' + n + '</text>')
     .join('')
   boardEl().innerHTML =
-    '<svg class="xq-grid" viewBox="-0.56 -0.6 9.12 10.2" fill="none" aria-hidden="true">' +
-    '<rect class="xq-frame" x="-0.3" y="-0.3" width="8.6" height="9.6" fill="none" stroke-width="0.075" />' +
-    '<path class="xq-line" d="' + lines.join('') + '" fill="none" stroke-width="0.035" />' +
-    '<text x="2" y="4.36" text-anchor="middle" font-size="0.62">楚 河</text>' +
-    '<text x="6" y="4.36" text-anchor="middle" font-size="0.62">漢 界</text>' +
+    '<svg class="xq-grid" viewBox="-0.56 -0.94 9.12 10.88" fill="none" aria-hidden="true">' +
+    '<rect class="xq-frame" x="-0.1" y="-0.1" width="8.2" height="9.2" fill="none" stroke-width="0.045" />' +
+    '<path class="xq-line" d="' + lines.join('') + '" fill="none" stroke-width="0.025" />' +
+    '<text x="2" y="4.69" text-anchor="middle" font-size="0.54">楚 河</text>' +
+    '<text x="6" y="4.69" text-anchor="middle" font-size="0.54">漢 界</text>' +
     top + bottom +
     '</svg><div class="xq-field" id="xq-field"></div>'
 }
@@ -336,7 +336,7 @@ function render() {
   renderMoves()
   all('#xq-first, #xq-prev').forEach((node) => (node.disabled = session.cursor === 0))
   all('#xq-next, #xq-last').forEach((node) => (node.disabled = session.cursor >= session.moves.length))
-  $('#xq-undo').disabled = !session.moves.length || thinking
+  $('#xq-undo').disabled = !session.cursor || thinking
   $('#xq-play').disabled = thinking || !session.moves.length
   $('#xq-undo').title = engineError || ''
 }
@@ -369,7 +369,13 @@ function renderMoves() {
     return node
   })
   box.replaceChildren(...rows)
-  box.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
+  const active = box.querySelector('[aria-current="true"]')
+  if (active && box.clientHeight) {
+    const row = active.getBoundingClientRect()
+    const list = box.getBoundingClientRect()
+    if (row.top < list.top) box.scrollTop += row.top - list.top
+    else if (row.bottom > list.bottom) box.scrollTop += row.bottom - list.bottom
+  }
 }
 
 function renderLists() {
@@ -467,25 +473,30 @@ function maybeEngineMove() {
   engineTurn()
 }
 
+function updatePlayButton() {
+  const label = playing ? 'Tạm dừng' : 'Chạy thử'
+  $('#xq-play').replaceChildren(icon(playing ? 'pause' : 'play'), el('span', '', label))
+  $('#xq-play').setAttribute('aria-label', label)
+}
+
 function stopPlaying() {
   if (playing) {
     clearInterval(playing)
     playing = null
-    $('#xq-play').replaceChildren(icon('play'))
-    $('#xq-play').setAttribute('aria-label', 'Chạy thử')
+    updatePlayButton()
     turnStatus(stateAt(session.cursor))
   }
 }
 
 function togglePlay() {
   if (playing) return stopPlaying()
+  session.selected = null
   if (session.cursor >= session.moves.length) session.cursor = 0
   playing = setInterval(() => {
     if (session.cursor >= session.moves.length) return stopPlaying()
     step(1)
   }, 1000)
-  $('#xq-play').replaceChildren(icon('pause'))
-  $('#xq-play').setAttribute('aria-label', 'Tạm dừng')
+  updatePlayButton()
   render()
 }
 
@@ -838,7 +849,9 @@ function wire() {
   $('#xq-play').onclick = togglePlay
   $('#xq-new').onclick = newGame
   $('#xq-undo').onclick = () => {
-    if (!session.moves.length) return
+    stopPlaying()
+    if (!session.cursor) return
+    if (session.kind === 'puzzle' && !session.puzzleEdited) return step(-1)
     const back = session.kind === 'game' && session.moves.length === session.cursor ? 2 : 1
     session.moves.length = Math.max(session.cursor - back, 0)
     session.cursor = session.moves.length
@@ -893,7 +906,7 @@ export function initXiangqi() {
   wire()
   $('#xq-first').replaceChildren(icon('skip-back'))
   $('#xq-prev').replaceChildren(icon('chevron-left'))
-  $('#xq-play').replaceChildren(icon('play'))
+  updatePlayButton()
   $('#xq-next').replaceChildren(icon('chevron-right'))
   $('#xq-last').replaceChildren(icon('skip-forward'))
   $('#xq-level').replaceChildren(

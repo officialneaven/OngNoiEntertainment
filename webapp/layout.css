@@ -95,18 +95,20 @@ p {
 }
 h1,
 h2,
+h3,
 .brand {
   line-height: var(--font-tight);
   letter-spacing: var(--font-tracking);
   font-weight: var(--weight-bold);
 }
 h1,
+h2,
+h3,
+.brand {
+  font-size: var(--font-head);
+}
 .brand {
   font-family: var(--font-serif);
-  font-size: var(--font-title);
-}
-h2 {
-  font-size: var(--font-head);
 }
 svg {
   width: var(--icon);
@@ -157,13 +159,13 @@ form {
 }
 .brand {
   color: var(--color-logo);
-  font-size: var(--font-brand);
+  font-size: var(--font-head);
 }
 .brand img {
   width: var(--logo);
 }
 nav button {
-  font-size: var(--font-nav);
+  font-size: var(--font-body);
   gap: var(--space-3);
   padding: var(--space-3) var(--space-6);
 }
@@ -186,7 +188,7 @@ nav [aria-pressed='true']:hover {
 .scale {
   border-radius: var(--radius-md);
   gap: 0;
-  font-size: var(--font-nav);
+  font-size: var(--font-body);
   overflow: hidden;
 }
 .scale button {
@@ -437,10 +439,10 @@ nav [aria-pressed='true']:hover {
 .side-head {
   width: 100%;
   justify-content: start;
-  font-size: var(--font-mark);
+  font-size: var(--font-head);
   font-weight: var(--weight-bold);
   letter-spacing: var(--font-tracking);
-  padding: var(--space-5) var(--space-4);
+  padding: var(--space-3) var(--space-4);
   gap: var(--space-2);
   border-bottom: var(--border) solid var(--color-line);
   border-radius: 0;
@@ -474,7 +476,7 @@ nav [aria-pressed='true']:hover {
 }
 .side-body {
   overflow-y: auto;
-  padding: var(--space-3);
+  padding: var(--space-2);
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
 }
@@ -484,8 +486,8 @@ nav [aria-pressed='true']:hover {
   width: 100%;
   text-align: left;
   justify-content: start;
-  gap: var(--space-4);
-  padding: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   line-height: var(--font-tight);
   transition:
     color var(--motion),
@@ -504,6 +506,14 @@ nav [aria-pressed='true']:hover {
 .side-body button + button,
 .queue button + button {
   margin-top: var(--space-1);
+}
+.side-head[aria-expanded='false'] {
+  border-bottom-color: transparent;
+}
+.side-head:not(:disabled) svg:last-child {
+  flex: none;
+  margin-inline: auto var(--space-1);
+  transition: transform var(--motion);
 }
 .active,
 .active:hover {
@@ -552,7 +562,7 @@ small,
   gap: var(--space-3);
   color: var(--color-white);
   background: var(--color-scrim);
-  font-size: var(--font-mark);
+  font-size: var(--font-head);
   pointer-events: none;
 }
 .loading-spinner {
@@ -627,7 +637,7 @@ video,
   flex: 1 1 var(--sidebar-min);
 }
 .meta {
-  font-size: var(--font-card);
+  font-size: var(--font-body);
   font-weight: var(--weight-medium);
   margin-bottom: var(--space-2);
   gap: var(--space-2);
@@ -652,7 +662,7 @@ video,
   gap: var(--space-2);
   flex-wrap: wrap;
   margin-left: calc(-1 * var(--space-3));
-  font-size: var(--font-compact);
+  font-size: var(--font-body);
 }
 .options a,
 .options button {
@@ -718,13 +728,10 @@ dialog::backdrop {
   margin-left: auto;
 }
 #shelves {
-  padding-top: 0;
-}
-#pinned {
-  padding-top: var(--space-3);
+  padding-top: var(--space-2);
 }
 #categories button {
-  font-size: var(--font-card);
+  font-size: var(--font-body);
 }
 #search input {
   min-height: var(--logo);
@@ -733,22 +740,21 @@ dialog::backdrop {
   margin-top: var(--space-3);
 }
 #grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-block: var(--space-5);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min)), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-3);
 }
 .entry {
   display: flex;
-  flex: 1 1 var(--card-min);
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
+  gap: var(--space-2);
+  padding: var(--space-4);
   align-items: start;
   min-width: 0;
 }
 .entry button {
-  font-size: var(--font-compact);
+  font-size: var(--font-body);
   max-width: 100%;
 }
 .entry .open {
@@ -756,7 +762,7 @@ dialog::backdrop {
   justify-items: start;
   justify-content: stretch;
   text-align: left;
-  font-size: var(--font-nav);
+  font-size: var(--font-body);
   padding: 0;
   gap: var(--space-3);
   flex: 1;
@@ -816,7 +822,7 @@ footer {
 }
 .tools h1 {
   flex: 1;
-  font-size: var(--font-nav);
+  font-size: var(--font-body);
   min-width: 0;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -929,10 +935,10 @@ footer {
     display: none;
   }
   .audio-copy strong {
-    font-size: var(--font-compact);
+    font-size: var(--font-body);
   }
   .audio-progress {
-    font-size: var(--font-compact);
+    font-size: var(--font-body);
   }
   .audio-menu {
     grid-template-columns: minmax(0, 1fr);
@@ -945,7 +951,7 @@ footer {
   .side-head {
     min-height: var(--logo);
     padding: var(--space-3) var(--space-4);
-    font-size: var(--font-nav);
+    font-size: var(--font-head);
     border: none;
   }
   .side-head svg:last-child {
@@ -995,21 +1001,16 @@ footer {
   footer {
     padding-inline: var(--space-3);
   }
+  :root {
+    --font-body: var(--font-phone-body);
+    --font-head: var(--font-phone-head);
+    --font-meta: var(--font-phone-meta);
+  }
   .brand {
-    font-size: var(--font-body);
     gap: var(--space-2);
   }
   .brand img {
     width: var(--space-10);
-  }
-  nav button,
-  .scale button,
-  .transport button,
-  .tools button,
-  footer,
-  #search input,
-  #search button {
-    font-size: var(--font-compact);
   }
   .bar,
   .settings,
@@ -1032,8 +1033,7 @@ footer {
   .options {
     margin-left: 0;
     justify-content: space-between;
-    gap: 0;
-    font-size: var(--font-meta);
+    gap: var(--space-2);
   }
   .options button,
   .options a {
@@ -1065,7 +1065,7 @@ footer {
   .queue button {
     gap: var(--space-2);
     padding: var(--space-2);
-    font-size: var(--font-compact);
+    font-size: var(--font-body);
   }
   .tools {
     display: grid;
@@ -1159,8 +1159,7 @@ footer {
 }
 @media (max-width: $tiny) {
   .side-head {
-    padding-inline: var(--space-2);
-    font-size: var(--font-card);
+    padding-inline: var(--space-3);
   }
   .side-head .badge {
     display: none;
@@ -1187,7 +1186,6 @@ footer {
 
 @media (max-width: $tiny) {
   .brand {
-    font-size: var(--font-compact);
     gap: var(--space-1);
   }
   .settings,
@@ -1240,7 +1238,7 @@ footer {
   background: var(--color-surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow);
-  padding: var(--space-3);
+  padding: var(--space-2);
 }
 #search-status {
   color: var(--color-secondary);
@@ -1251,8 +1249,8 @@ footer {
   display: flex;
   justify-content: flex-start;
   width: 100%;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   text-align: left;
 }
 #matches .match[aria-selected='true'] {
@@ -1318,7 +1316,7 @@ footer {
 #settings-name {
   margin-top: var(--space-2);
   color: var(--color-secondary);
-  font-size: var(--font-compact);
+  font-size: var(--font-body);
 }
 #settings-dialog .options {
   margin: var(--space-3) 0 0;
@@ -1354,9 +1352,6 @@ footer {
   grid-column: 1 / -1;
   width: 100%;
   margin: 0;
-}
-#watching .resume-card {
-  width: var(--video-card-width);
 }
 @media (width > $compact) {
   #videos {
@@ -1406,7 +1401,6 @@ footer {
     aspect-ratio: auto;
   }
   #watching .resume-card {
-    width: var(--video-card-width);
     padding: var(--space-2);
     gap: var(--space-3);
   }
@@ -1418,8 +1412,9 @@ footer {
   }
 }
 .resume {
+  container-type: inline-size;
   min-width: 0;
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-3);
 }
 .resume-title,
 .resume-track,
@@ -1445,14 +1440,24 @@ footer {
   scrollbar-width: thin;
   align-items: stretch;
   padding-block: var(--space-1);
+  scrollbar-width: none;
 }
 .resume-card {
-  width: var(--resume-width);
+  width: 100%;
   flex: none;
   text-align: left;
   padding: var(--space-3);
-  gap: var(--space-4);
+  gap: var(--space-2);
   scroll-snap-align: start;
+}
+@container (min-width: 36rem) {
+  .resume-card { width: calc((100% - var(--space-3)) / 2); }
+}
+@container (min-width: 54rem) {
+  .resume-card { width: calc((100% - var(--space-3) * 2) / 3); }
+}
+@container (min-width: 76rem) {
+  #reading .resume-card { width: calc((100% - var(--space-3) * 3) / 4); }
 }
 .resume-card:hover {
   background: var(--color-hover);
@@ -1498,7 +1503,7 @@ footer {
   font-size: var(--font-meta);
 }
 #reading .mini-book {
-  width: var(--logo);
+  width: max(var(--logo), 5.5ch);
   box-shadow: inset var(--space-1) 0 var(--color-sun);
 }
 .resume-copy {
@@ -1508,7 +1513,7 @@ footer {
   min-width: 0;
 }
 .resume-copy strong {
-  font-size: var(--font-card);
+  font-size: var(--font-body);
   line-height: var(--font-tight);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1593,7 +1598,7 @@ footer {
 #reading-column #jump button {
   min-height: calc(var(--touch) * 0.8);
   padding-block: var(--space-1);
-  font-size: var(--font-compact);
+  font-size: var(--font-body);
 }
 #contents {
   display: flex;
@@ -1607,7 +1612,7 @@ footer {
 #chapter-filter {
   width: 100%;
   flex: none;
-  font-size: var(--font-compact);
+  font-size: var(--font-body);
 }
 .contents-head .badge {
   margin-left: 0;
@@ -1623,7 +1628,7 @@ footer {
   text-align: left;
   width: 100%;
   justify-content: stretch;
-  font-size: var(--font-card);
+  font-size: var(--font-body);
   line-height: var(--font-tight);
   padding: var(--space-3);
   gap: var(--space-2);
@@ -1666,6 +1671,8 @@ footer {
 @media (max-width: $compact) {
   .bar {
     grid-template-columns: 1fr auto;
+    padding-block: var(--space-2);
+    gap: var(--space-2);
   }
   #search {
     grid-column: 1/-1;
@@ -1703,11 +1710,7 @@ footer {
   }
 }
 @media (max-width: $phone) {
-  .bar .brand {
-    font-size: var(--font-body);
-  }
   .bar nav button {
-    font-size: var(--font-compact);
     padding-inline: var(--space-1);
   }
   .bar {
@@ -1719,28 +1722,14 @@ footer {
   #book-heading {
     gap: var(--space-2);
   }
-  .tools #book-heading h1 {
-    font-size: var(--font-compact);
-  }
   .resume-title {
     gap: var(--space-2);
-  }
-  .resume-title h2 {
-    font-size: var(--font-body);
   }
   .resume-title > svg {
     display: none;
   }
   .resume-card {
     gap: var(--space-3);
-  }
-  .resume-card strong {
-    font-size: var(--font-compact);
-  }
-}
-@media (max-width: $tiny) {
-  .bar .brand {
-    font-size: var(--font-compact);
   }
 }
 @media (max-height: $short) and (orientation: landscape) {
@@ -1780,7 +1769,7 @@ footer {
 @media (max-width: $phone) {
   #matches .suggestion .match {
     padding: var(--space-2);
-    font-size: var(--font-compact);
+    font-size: var(--font-body);
   }
   #matches .suggestion .match svg:last-child {
     display: none;

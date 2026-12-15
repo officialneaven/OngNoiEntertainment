@@ -113,16 +113,21 @@
             </section>
             <section class="xq-list-group">
               <h2>Cờ thế</h2>
-            <div id="xq-puzzles"></div>
+              <div id="xq-puzzles"></div>
             </section>
           </div>
         </aside>
         <section id="xq-main" aria-label="Bàn cờ tướng">
           <div id="xq-status" role="status" aria-live="polite">Đang tải bàn cờ…</div>
-          <div class="xq-table">
-            <button id="xq-undo" class="outline xq-side-control">Đi lại</button>
-            <div id="xq-board" class="xq-board"></div>
-            <label class="xq-engine-control">Máy<select id="xq-level"></select></label>
+          <div id="xq-board" class="xq-board"></div>
+          <div class="xq-actions" role="group" aria-label="Điều khiển bàn cờ">
+            <button id="xq-undo" class="outline">Đi lại</button>
+            <button id="xq-play" class="primary" aria-label="Chạy thử"></button>
+            <label class="xq-engine-control">
+              <span>Máy</span>
+              <select id="xq-level" aria-label="Độ khó của máy"></select>
+              <i data-icon="chevron-down"></i>
+            </label>
           </div>
         </section>
         <aside class="panel sidebar">
@@ -133,7 +138,6 @@
             <div class="xq-transport">
               <button id="xq-first" aria-label="Về nước đầu"></button>
               <button id="xq-prev" aria-label="Nước trước"></button>
-              <button id="xq-play" aria-label="Chạy thử"></button>
               <button id="xq-next" aria-label="Nước sau"></button>
               <button id="xq-last" aria-label="Nước cuối"></button>
             </div>
