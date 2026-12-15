@@ -24,7 +24,8 @@ from chapters import chapters
 from reader import forget_book, read_page
 
 ROOT = Path(__file__).resolve().parent
-DATA = ROOT
+DATA = Path(os.getenv("ONG_DATA_DIR", str(ROOT)))
+DATA.mkdir(parents=True, exist_ok=True)
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 

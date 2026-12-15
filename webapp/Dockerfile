@@ -21,6 +21,10 @@ RUN curl -L -o /tmp/pikafish.7z \
 
 COPY . .
 
+ENV ONG_DATA_DIR=/data
+RUN mkdir -p /data
+VOLUME ["/data"]
+
 EXPOSE 8000
 
 # Đặt ONG_LAN_PASSWORD khi chạy công khai (vd. -e ONG_LAN_PASSWORD=matkhau)
