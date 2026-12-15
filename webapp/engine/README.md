@@ -1,11 +1,21 @@
-# Fairy-Stockfish engine
+# Pikafish engine
 
-The Windows engine bundled here reports `Fairy-Stockfish 14 LB` and is used by
-the local Xiangqi opponent. Fairy-Stockfish is distributed under GPL-3.0-or-later.
+Pikafish is the Xiangqi (Chinese chess) engine used by the local opponent.
+It is distributed under GPL-3.0-or-later.
 
-The corresponding upstream source and license are available from the official
-`fairy_sf_14` source tag:
-https://github.com/fairy-stockfish/Fairy-Stockfish/tree/fairy_sf_14
+## Download
 
-Upstream project and licensing terms:
-https://github.com/fairy-stockfish/Fairy-Stockfish
+`git` does not keep the engine binary or its network file. Download the
+latest release and put both files in this folder:
+
+1. Open https://github.com/official-pikafish/Pikafish/releases/latest
+2. Download the asset named `Pikafish.<date>.7z`
+3. Extract `Pikafish-Windows-x86-64-universal.exe` and rename it to `pikafish.exe`
+4. Extract `pikafish.nnue` next to it
+
+`main.py` starts the engine by the name `pikafish.exe` and expects
+`pikafish.nnue` in the same folder.
+
+## Source and license
+
+https://github.com/official-pikafish/Pikafish

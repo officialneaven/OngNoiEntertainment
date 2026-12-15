@@ -1,29 +1,44 @@
+# Python
 __pycache__/
-node_modules/
-.qa/
 .venv/
+
+# Node
+node_modules/
+
+# Dữ liệu chạy của app: app tự tạo khi chạy, không đưa vào git
 progress.json
+progress.lock
 games.json
 games.lock
 shelf.json
-*.tmp
-.env
-token.json
-client_secret.json
-progress.lock
 shelf.lock
 watching.json
 watching.lock
 sources.json
 playlists.json
-docs/evidence/
-docs/round01.*
-docs/PROJECT-STATUS.html
-docs/plan/BAData/round01.*
-README.html
-*.log
+
+# Bí mật: tạo lại từ các file *.example
+.env
 .env.*
+token.json
+client_secret.json
+
+# File tạm
+*.tmp
+*.log
 *.bak
 
-# Fairy-Stockfish engine: tải lại theo engine/README.md, không đưa vào git
+# Chạy thử cục bộ
+.qa/
+
+# Tài liệu do lệnh sinh ra: chạy lại lệnh để tạo
+docs/evidence/
+docs/round01.*
+docs/plan/BAData/round01.*
+docs/PROJECT-STATUS.html
+README.html
+
+# Máy cờ Fairy-Stockfish: tải lại theo engine/README.md, không đưa vào git
 engine/*.exe
+engine/*.nnue
+engine/*.bin

@@ -345,7 +345,7 @@ def media(file_id: str, request: Request):
     return catalog.stream_media(file_id, request.headers.get("range"))
 
 
-ENGINE = ROOT / "engine" / "fairy-stockfish-largeboard_x86-64.exe"
+ENGINE = ROOT / "engine" / "pikafish.exe"
 
 
 class XiangqiMove(BaseModel):
@@ -396,7 +396,6 @@ def xiangqi_move(body: XiangqiMove):
         send("uci")
         if not wait_for("uciok", 5):
             raise subprocess.TimeoutExpired("uci", 5)
-        send("setoption name UCI_Variant value xiangqi")
         send("isready")
         if not wait_for("readyok", 5):
             raise subprocess.TimeoutExpired("isready", 5)

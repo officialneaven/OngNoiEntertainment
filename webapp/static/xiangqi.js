@@ -1,4 +1,4 @@
-// Cờ tướng: bàn cờ, luật cờ, cờ thế và đấu với máy Fairy-Stockfish.
+// Cờ tướng: bàn cờ, luật cờ, cờ thế và đấu với máy Pikafish.
 import { $, all, el, button, icon, selected, api } from './ui.js'
 
 const START_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1'
@@ -211,7 +211,7 @@ const fileNumber = (red, col) => (red ? 9 - col : col + 1)
 const algebraic = (index) => String.fromCharCode(97 + (index % 9)) + (9 - Math.floor(index / 9))
 // Cờ thế ghi ô kiểu a0..i9 (hàng dưới cùng là 0).
 const squareIndex = (name) => (9 - Number(name.slice(1))) * 9 + (name.charCodeAt(0) - 97)
-// Máy Fairy-Stockfish ghi ô kiểu a1..i10 (hàng dưới cùng là 1).
+// Máy Pikafish ghi ô kiểu a1..i10 (hàng dưới cùng là 1).
 const engineIndex = (name) => (10 - Number(name.slice(1))) * 9 + (name.charCodeAt(0) - 97)
 
 function notation(board, from, to) {
