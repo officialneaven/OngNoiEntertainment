@@ -1,5 +1,6 @@
 {
-  "rewrites": [
-    { "source": "/", "destination": "/static/index.html" }
-  ]
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node build-vercel.mjs",
+  "outputDirectory": "dist"
 }

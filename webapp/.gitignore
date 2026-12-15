@@ -4,6 +4,7 @@ __pycache__/
 
 # Node
 node_modules/
+dist/
 
 # Dữ liệu chạy của app: app tự tạo khi chạy, không đưa vào git
 progress.json

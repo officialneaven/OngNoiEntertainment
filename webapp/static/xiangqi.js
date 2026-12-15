@@ -1,5 +1,5 @@
 // Cờ tướng: bàn cờ, luật cờ, cờ thế và đấu với máy Pikafish.
-import { $, all, el, button, icon, selected, api, stored, store } from './ui.js'
+import { $, all, el, button, icon, selected, api, stored, store, staticSite } from './ui.js'
 
 const START_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1'
 const NAMES = {
@@ -241,7 +241,7 @@ let saveTimer
 let engineTurnId = 0
 let engineAbort = null
 let engineError = ''
-let backendOk = true
+let backendOk = !staticSite
 let wasmWorker = null
 let wasmReady = false
 let wasmInitPromise = null
@@ -833,11 +833,13 @@ export async function showXiangqi() {
     if (puzzles.length) openPuzzle(0)
   }
   // Kiểm tra máy chủ; nếu không có thì dùng engine WASM + lưu trong trình duyệt.
-  try {
-    const probe = await fetch('/api/progress')
-    backendOk = probe.ok
-  } catch {
-    backendOk = false
+  if (!staticSite) {
+    try {
+      const probe = await fetch('/api/progress')
+      backendOk = probe.ok
+    } catch {
+      backendOk = false
+    }
   }
   if (!backendOk) {
     try { await initWasmEngine() } catch (e) { engineError = 'Chưa tải được máy cờ: ' + e.message }

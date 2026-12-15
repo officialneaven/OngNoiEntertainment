@@ -1,4 +1,5 @@
 export const $ = (selector) => document.querySelector(selector)
+export const staticSite = document.documentElement.hasAttribute('data-static')
 export const all = (selector) => [...document.querySelectorAll(selector)]
 export function el(tag, cls = '', ...children) {
   const node = document.createElement(tag)

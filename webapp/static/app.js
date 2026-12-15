@@ -1,4 +1,4 @@
-import { $, all, button, icon, stored, store, api, folder, el, retry, selected, collapse } from './ui.js'
+import { $, all, button, icon, stored, store, api, folder, el, retry, selected, collapse, staticSite } from './ui.js'
 import { marks, syncMarks } from './reader.js'
 import { savedVideos, syncVideo, remember, unfinished, startTime, timeLabel, rail } from './recent.js'
 import { setupSearch } from './search.js'
@@ -489,7 +489,7 @@ $('#settings-open').onclick = () => {
   $('#settings-name').textContent = current?.items[track]?.title || ''
   $('#use-backup').checked = stored('useBackup', true)
   settings.showModal()
-  refreshBookCache()
+  if (!staticSite) refreshBookCache()
 }
 $('#reader-settings').onclick = () => $('#settings-open').click()
 async function refreshBookCache() {
@@ -577,6 +577,12 @@ function switchTab(view) {
 $('#book-tab').onclick = () => switchTab('books')
 $('#video-tab').onclick = () => switchTab('video')
 $('#xiangqi-tab').onclick = () => switchTab('xiangqi')
-setupSearch(openResult)
 initXiangqi()
-loadVideo()
+if (staticSite) {
+  for (const node of all('#video-tab, #book-tab, #search, #book-cache')) node.hidden = true
+  $('.settings').style.gridColumn = '-2'
+  switchTab('xiangqi')
+} else {
+  setupSearch(openResult)
+  loadVideo()
+}
