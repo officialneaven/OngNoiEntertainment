@@ -5,10 +5,12 @@ import ipaddress
 import json
 import os
 import re
+import subprocess
 import time
-from functools import lru_cache
+from collections import OrderedDict
 from pathlib import Path
-from threading import Lock
+from queue import Empty, Queue
+from threading import Lock, RLock, Thread
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -19,7 +21,7 @@ from filelock import FileLock
 
 import catalog
 from chapters import chapters
-from reader import read_page
+from reader import forget_book, read_page
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT
@@ -27,6 +29,13 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 download_lock = Lock()
+cache_lock = RLock()
+raw_cache = OrderedDict()
+page_cache = OrderedDict()
+chapter_cache = OrderedDict()
+RAW_CACHE_LIMIT = 2
+PAGE_CACHE_LIMIT = 24
+CHAPTER_CACHE_LIMIT = 24
 lan_password = os.getenv("ONG_LAN_PASSWORD")
 
 
@@ -103,9 +112,113 @@ def metadata(file_id: str):
     return catalog.get_file(file_id)
 
 
-@lru_cache(maxsize=2)
-def cached_bytes(file_id, revision):
-    return catalog.download(file_id)
+def revision_of(meta):
+    return str(meta.get("modifiedTime") or meta.get("size") or "")
+
+
+def book_name(meta):
+    name = meta["name"]
+    if meta["mimeType"] == "application/vnd.google-apps.document":
+        name += ".txt"
+    if meta["isFolder"] or meta.get("mimeType", "").startswith(("audio/", "video/")):
+        raise HTTPException(400, "Hãy chọn một tệp sách.")
+    return name
+
+
+def sync_cache_revision(file_id, revision):
+    stale_raw = None
+    with cache_lock:
+        cached = raw_cache.get(file_id)
+        if cached and cached[0] != revision:
+            stale_raw = raw_cache.pop(file_id)[1]
+        for cache in (page_cache, chapter_cache):
+            for key in list(cache):
+                if key[0] == file_id and key[1] != revision:
+                    cache.pop(key, None)
+    if stale_raw is not None:
+        forget_book(stale_raw)
+
+
+def book_source(file_id: str, meta=None):
+    meta = meta or catalog.get_file(file_id)
+    name = book_name(meta)
+    revision = revision_of(meta)
+    sync_cache_revision(file_id, revision)
+    with cache_lock:
+        cached = raw_cache.get(file_id)
+        if cached and cached[0] == revision:
+            raw_cache.move_to_end(file_id)
+            return cached[1], cached[2], revision
+    evicted = []
+    with download_lock:
+        with cache_lock:
+            cached = raw_cache.get(file_id)
+            if cached and cached[0] == revision:
+                raw_cache.move_to_end(file_id)
+                return cached[1], cached[2], revision
+        raw = catalog.download(file_id)
+        with cache_lock:
+            raw_cache[file_id] = (revision, raw, name)
+            raw_cache.move_to_end(file_id)
+            while len(raw_cache) > RAW_CACHE_LIMIT:
+                _, old = raw_cache.popitem(last=False)
+                evicted.append(old[1])
+    for old_raw in evicted:
+        forget_book(old_raw)
+    return raw, name, revision
+
+
+def cache_result(cache, key, name, value, limit):
+    with cache_lock:
+        cache[key] = (name, value)
+        cache.move_to_end(key)
+        while len(cache) > limit:
+            cache.popitem(last=False)
+
+
+def cached_file_list():
+    items = {}
+
+    def ensure(file_id, revision, name):
+        key = (file_id, revision)
+        if key not in items:
+            items[key] = {"id": file_id, "name": name, "pages": set(), "hasContents": False}
+        return items[key]
+
+    with cache_lock:
+        for file_id, (revision, _, name) in raw_cache.items():
+            ensure(file_id, revision, name)
+        for (file_id, revision, page, _), (name, _) in page_cache.items():
+            ensure(file_id, revision, name)["pages"].add(page)
+        for (file_id, revision), (name, _) in chapter_cache.items():
+            ensure(file_id, revision, name)["hasContents"] = True
+    result = [dict(item, pages=len(item["pages"])) for item in items.values()]
+    return sorted(result, key=lambda item: item["name"].casefold())
+
+
+def clear_file_cache(file_id):
+    raw = None
+    with cache_lock:
+        entry = raw_cache.pop(file_id, None)
+        if entry:
+            raw = entry[1]
+        for cache in (page_cache, chapter_cache):
+            for key in list(cache):
+                if key[0] == file_id:
+                    cache.pop(key, None)
+    if raw is not None:
+        forget_book(raw)
+
+
+@app.get("/api/cache")
+def list_book_cache():
+    return cached_file_list()
+
+
+@app.delete("/api/cache/{file_id}")
+def delete_book_cache(file_id: str):
+    clear_file_cache(file_id)
+    return {"ok": True}
 
 
 def shortcut(raw):
@@ -118,30 +231,41 @@ def shortcut(raw):
     return None
 
 
-def book_source(file_id: str):
-    meta = catalog.get_file(file_id)
-    name = meta["name"]
-    if meta["isFolder"] or meta.get("mimeType", "").startswith(("audio/", "video/")):
-        raise HTTPException(400, "Hãy chọn một tệp sách.")
-    if meta["mimeType"] == "application/vnd.google-apps.document":
-        name += ".txt"
-    with download_lock:
-        raw = cached_bytes(file_id, meta.get("modifiedTime") or meta.get("size"))
-    return raw, name
-
-
 @app.get("/api/drive/file/{file_id}/chapters")
 def chapter_list(file_id: str):
-    raw, name = book_source(file_id)
-    return chapters(raw, name)
+    meta = catalog.get_file(file_id)
+    revision = revision_of(meta)
+    sync_cache_revision(file_id, revision)
+    key = (file_id, revision)
+    with cache_lock:
+        cached = chapter_cache.get(key)
+        if cached:
+            chapter_cache.move_to_end(key)
+            return cached[1]
+    raw, name, revision = book_source(file_id, meta)
+    result = chapters(raw, name)
+    cache_result(chapter_cache, key, name, result, CHAPTER_CACHE_LIMIT)
+    return result
 
 
 @app.get("/api/drive/file/{file_id}/read")
 def read(file_id: str, page: int = Query(0, ge=0), original: bool = False):
-    raw, name = book_source(file_id)
+    meta = catalog.get_file(file_id)
+    revision = revision_of(meta)
+    sync_cache_revision(file_id, revision)
+    key = (file_id, revision, page, original)
+    with cache_lock:
+        cached = page_cache.get(key)
+        if cached:
+            page_cache.move_to_end(key)
+            return cached[1]
+    raw, name, revision = book_source(file_id, meta)
     if name.lower().endswith(".url"):
-        return {"type": "fallback", "url": shortcut(raw), "reason": "link"}
-    return read_page(raw, name, page, original)
+        result = {"type": "fallback", "url": shortcut(raw), "reason": "link"}
+    else:
+        result = read_page(raw, name, page, original)
+    cache_result(page_cache, key, name, result, PAGE_CACHE_LIMIT)
+    return result
 
 
 def load(table):
@@ -219,6 +343,119 @@ def unpin(file_id: str):
 @app.get("/api/drive/file/{file_id}/media")
 def media(file_id: str, request: Request):
     return catalog.stream_media(file_id, request.headers.get("range"))
+
+
+ENGINE = ROOT / "engine" / "fairy-stockfish-largeboard_x86-64.exe"
+
+
+class XiangqiMove(BaseModel):
+    fen: str = Field(max_length=120, pattern=r"^[rnbakcpRNBAKCP1-9/]+ [wb] - - 0 1$")
+    movetime: int = Field(default=900, ge=100, le=5000)
+
+
+@app.post("/api/xiangqi/move")
+def xiangqi_move(body: XiangqiMove):
+    if not ENGINE.exists():
+        raise HTTPException(503, "Chưa có máy chơi cờ.")
+    flags = 0x08000000 if os.name == "nt" else 0
+    output = Queue()
+    try:
+        process = subprocess.Popen(
+            [str(ENGINE)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1,
+            creationflags=flags,
+        )
+        def collect():
+            for line in process.stdout:
+                output.put(line.strip())
+            output.put(None)
+
+        Thread(target=collect, daemon=True).start()
+
+        def send(command):
+            process.stdin.write(command + "\n")
+            process.stdin.flush()
+
+        def wait_for(prefix, timeout):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                try:
+                    line = output.get(timeout=max(0.01, deadline - time.monotonic()))
+                except Empty:
+                    break
+                if line is None:
+                    break
+                if line.startswith(prefix):
+                    return line
+            return None
+
+        send("uci")
+        if not wait_for("uciok", 5):
+            raise subprocess.TimeoutExpired("uci", 5)
+        send("setoption name UCI_Variant value xiangqi")
+        send("isready")
+        if not wait_for("readyok", 5):
+            raise subprocess.TimeoutExpired("isready", 5)
+        send("position fen " + body.fen)
+        send("go movetime " + str(body.movetime))
+        bestmove = wait_for("bestmove ", body.movetime / 1000 + 10)
+        if not bestmove:
+            raise subprocess.TimeoutExpired("bestmove", body.movetime / 1000 + 10)
+    except (OSError, subprocess.TimeoutExpired, BrokenPipeError):
+        raise HTTPException(504, "Máy chưa kịp đi.")
+    finally:
+        if "process" in locals():
+            try:
+                process.stdin.write("quit\n")
+                process.stdin.flush()
+                process.wait(timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                process.kill()
+                process.wait()
+    match = re.match(r"^bestmove\s+(\S+)", bestmove)
+    if not match:
+        raise HTTPException(502, "Máy không trả lời.")
+    if match.group(1) in {"(none)", "0000"}:
+        raise HTTPException(409, "Ván cờ đã kết thúc.")
+    return {"move": match.group(1)}
+
+
+class Game(BaseModel):
+    id: str = Field(pattern=r"^[\w-]{8,64}$")
+    name: str = Field(max_length=120)
+    kind: str = Field(default="game", pattern=r"^(game|puzzle)$")
+    puzzle: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    fen: str = Field(max_length=120, pattern=r"^[rnbakcpRNBAKCP1-9/]+ [wb] - - 0 1$")
+    moves: list[list[int]] = Field(default_factory=list, max_length=600)
+    cursor: int = Field(default=0, ge=0, le=600)
+
+
+@app.get("/api/games")
+def games():
+    return sorted(load("games").values(), key=lambda game: game.get("updated", 0), reverse=True)
+
+
+@app.post("/api/games")
+def save_game(body: Game):
+    if body.cursor > len(body.moves):
+        raise HTTPException(400, "Vị trí biên bản không hợp lệ.")
+    if body.kind == "puzzle" and not body.puzzle:
+        raise HTTPException(400, "Thiếu mã cờ thế.")
+    for move in body.moves:
+        if len(move) != 2 or not all(0 <= square < 90 for square in move):
+            raise HTTPException(400, "Nước đi không hợp lệ.")
+    value = body.model_dump()
+    value["updated"] = time.time()
+    return update("games", body.id, value)
+
+
+@app.delete("/api/games/{game_id}")
+def delete_game(game_id: str):
+    return update("games", game_id, None)
 
 
 

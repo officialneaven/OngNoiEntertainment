@@ -27,18 +27,12 @@ export async function syncMarks() {
     /* Giữ dấu cục bộ khi mất kết nối. */
   }
 }
-function save(manual = false) {
+function save() {
   clearTimeout(pending)
   if (!current || !pageData) return
   const note = $('#note')?.value.trim() || ''
   const fallback = pageData.type === 'fallback'
-  if (fallback && !note) {
-    if (manual) {
-      saved.textContent = 'Nhập vị trí muốn nhớ.'
-      $('#note')?.focus()
-    }
-    return
-  }
+  if (fallback && !note) return
   const id = key()
   const record = {
     name: current.name,
@@ -52,7 +46,6 @@ function save(manual = false) {
   }
   const old = marks[id]
   if (
-    !manual &&
     old?.position === record.position &&
     old.original === record.original &&
     Math.abs(old.offset - record.offset) < 0.001
@@ -61,7 +54,7 @@ function save(manual = false) {
   marks[id] = record
   const local = store('progress', marks)
   const owner = ticket
-  if (manual) saved.textContent = 'Đang lưu…'
+  saved.textContent = 'Đang lưu…'
   saving = saving.then(async () => {
     try {
       const res = await api('progress', {
@@ -75,7 +68,7 @@ function save(manual = false) {
         store('progress', marks)
       }
       if (ticket === owner)
-        saved.textContent = manual ? 'Đã đánh dấu · ' + record.position : 'Đã lưu vị trí đọc'
+        saved.textContent = 'Đã lưu vị trí đọc'
     } catch {
       if (ticket === owner)
         saved.textContent = local ? 'Chỉ lưu trên thiết bị này' : 'Chưa lưu được. Hãy thử lại.'
@@ -126,6 +119,10 @@ function fallback(data) {
   note.placeholder = 'Ví dụ: Chương 3, trang 15'
   note.maxLength = 500
   note.value = marks[key()]?.position || ''
+  note.oninput = () => {
+    clearTimeout(pending)
+    pending = setTimeout(save, 400)
+  }
   const label = el('label', '', 'Ghi lại vị trí đọc từ trang bên ngoài')
   label.htmlFor = note.id
   box.append(link, label, note)
@@ -141,7 +138,6 @@ function activate(data, jump) {
   $('#next-page').disabled = data.page + 1 >= data.pages
   $('#original').hidden = !data.canOriginal && !data.original
   $('#original').textContent = data.original ? 'Dạng chữ' : 'Bản gốc'
-  $('#save').disabled = false
   pageData = data
   scale()
   locate(data, jump)
@@ -153,7 +149,7 @@ async function loadPage(page, pos = 0, original = false, jump = null, legacy = f
   clearTimeout(pending)
   pageData = null
   $('#pager').hidden = $('#original').hidden = true
-  $('#save').disabled = $('#decrease').disabled = $('#increase').disabled = true
+  $('#decrease').disabled = $('#increase').disabled = true
   paper.textContent = 'Đang mở sách…'
   saved.textContent = ''
   try {
@@ -165,7 +161,6 @@ async function loadPage(page, pos = 0, original = false, jump = null, legacy = f
       paper.inert = false
       fallback(data)
       pageData = data
-      $('#save').disabled = false
       return
     }
     beginStream(current.id, first, activate, pos, legacy, jump)
@@ -204,7 +199,7 @@ export async function openBook(file, title, exit, alternative, replace = false) 
   $('#reader').hidden = false
   $('#book-title').textContent = title
   $('#pager').hidden = $('#original').hidden = true
-  $('#save').disabled = $('#decrease').disabled = $('#increase').disabled = true
+  $('#decrease').disabled = $('#increase').disabled = true
   saved.textContent = ''
   paper.textContent = 'Đang tìm trang đã đọc…'
   await saving
@@ -257,7 +252,6 @@ $('#jump').onsubmit = (e) => {
   e.preventDefault()
   turn(Number($('#number').value) - 1)
 }
-$('#save').onclick = () => save(true)
 $('#increase').onclick = () => scale(1)
 $('#decrease').onclick = () => scale(-1)
 $('#original').onclick = () => turn(pageData.page, !pageData.original, offset())

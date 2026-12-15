@@ -1,5 +1,4 @@
 """Chapter positions use the existing reader's page numbers and plain-text offsets."""
-from functools import lru_cache
 import re
 import unicodedata
 
@@ -122,7 +121,6 @@ def _scan(book, kind, count):
     return found
 
 
-@lru_cache(maxsize=2)
 def _index(raw, kind):
     with _LOCK:
         book = _open(raw,kind)

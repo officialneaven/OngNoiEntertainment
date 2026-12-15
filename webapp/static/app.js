@@ -3,6 +3,7 @@ import { marks, syncMarks } from './reader.js'
 import { savedVideos, syncVideo, remember, unfinished, startTime, timeLabel, rail } from './recent.js'
 import { setupSearch } from './search.js'
 import { showBooks, resumeBook } from './books.js'
+import { initXiangqi, showXiangqi } from './xiangqi.js'
 
 all('[data-icon]').forEach((node) => node.replaceWith(icon(node.dataset.icon)))
 const root = document.documentElement
@@ -373,11 +374,11 @@ function choose(index, auto = false, position = 0) {
 }
 function openResult(file) {
   if (file.source === 'book') {
-    switchTab(true)
+    switchTab('books')
     resumeBook(file)
     return
   }
-  switchTab(false)
+  switchTab('video')
   const index = lists.findIndex((p) => p.id === file.playlist)
   if (file.source === 'drive') {
     if (index >= 0) choose(index)
@@ -436,7 +437,7 @@ async function loadVideo() {
         .filter(([k, m]) => k.startsWith('book_') && m?.name)
         .sort((a, b) => b[1].updated - a[1].updated)
       const last = latest.find(([key]) => key === 'book_' + history.state?.fileId) || latest[0]
-      switchTab(true)
+      switchTab('books')
       if (last) resumeBook({ id: last[0].slice(5), name: last[1].name }, true)
     }
   } catch (e) {
@@ -488,6 +489,46 @@ $('#settings-open').onclick = () => {
   $('#settings-name').textContent = current?.items[track]?.title || ''
   $('#use-backup').checked = stored('useBackup', true)
   settings.showModal()
+  refreshBookCache()
+}
+$('#reader-settings').onclick = () => $('#settings-open').click()
+async function refreshBookCache() {
+  const list = $('#book-cache-list')
+  list.textContent = 'Đang xem cache sách…'
+  try {
+    const items = await api('cache')
+    if (!items.length) {
+      list.textContent = 'Chưa có sách nào được lưu cache.'
+      return
+    }
+    list.replaceChildren(
+      ...items.map((item) => {
+        const details = [item.pages ? item.pages + ' trang' : '', item.hasContents ? 'mục lục' : '']
+          .filter(Boolean)
+          .join(' · ')
+        const remove = button('outline', async () => {
+          remove.disabled = true
+          remove.textContent = 'Đang xóa…'
+          try {
+            await api('cache/' + encodeURIComponent(item.id), { method: 'DELETE' })
+            refreshBookCache()
+          } catch (error) {
+            remove.disabled = false
+            remove.textContent = 'Xóa cache'
+            remove.title = error.message
+          }
+        }, 'Xóa cache')
+        return el(
+          'div',
+          'cache-item',
+          el('span', 'cache-item-copy', el('strong', '', item.name), el('small', '', details || 'tệp đã tải')),
+          remove,
+        )
+      }),
+    )
+  } catch (error) {
+    retry(list, error, refreshBookCache)
+  }
 }
 $('#use-backup').onchange = (e) => store('useBackup', e.target.checked)
 $('#settings-close').onclick = () => settings.close()
@@ -508,12 +549,19 @@ modal.onclose = () => {
   $('#drive-media').replaceChildren()
   refreshWatching()
 }
-function switchTab(books) {
-  $('#video-tab').setAttribute('aria-pressed', !books)
+function switchTab(view) {
+  const books = view === 'books'
+  const xiangqi = view === 'xiangqi'
+  $('#video-tab').setAttribute('aria-pressed', view === 'video')
   $('#book-tab').setAttribute('aria-pressed', books)
-  $('#videos').hidden = books
+  $('#xiangqi-tab').setAttribute('aria-pressed', xiangqi)
+  $('#videos').hidden = books || xiangqi
   $('#books').hidden = !books
-  if (books) {
+  $('#xiangqi').hidden = !xiangqi
+  if (xiangqi) {
+    $('#audio-player').hidden = true
+    showXiangqi()
+  } else if (books) {
     if (player && current) movePlayer($('#audio-video'))
     else if (current) poster()
     showBooks()
@@ -526,7 +574,9 @@ function switchTab(books) {
   }
   collapse()
 }
-$('#book-tab').onclick = () => switchTab(true)
-$('#video-tab').onclick = () => switchTab(false)
+$('#book-tab').onclick = () => switchTab('books')
+$('#video-tab').onclick = () => switchTab('video')
+$('#xiangqi-tab').onclick = () => switchTab('xiangqi')
 setupSearch(openResult)
+initXiangqi()
 loadVideo()

@@ -3,6 +3,8 @@ node_modules/
 .qa/
 .venv/
 progress.json
+games.json
+games.lock
 shelf.json
 *.tmp
 .env
@@ -22,3 +24,6 @@ README.html
 *.log
 .env.*
 *.bak
+
+# Fairy-Stockfish engine: tải lại theo engine/README.md, không đưa vào git
+engine/*.exe

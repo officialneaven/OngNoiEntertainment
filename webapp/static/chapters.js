@@ -1,4 +1,4 @@
-import { $, api, button, el, retry, stored, store } from './ui.js'
+import { $, api, button, el, retry } from './ui.js'
 import { offset, restore, updateStream } from './stream.js'
 
 const panel = $('#contents'),
@@ -22,6 +22,7 @@ function reveal() {
   if (node && !panel.hidden && !node.hidden) node.scrollIntoView({ block: 'nearest' })
 }
 function show(open) {
+  open = small.matches ? open : true
   const previous = offset()
   panel.hidden = !open
   toggle.setAttribute('aria-expanded', open)
@@ -33,14 +34,13 @@ function show(open) {
   if (open) reveal()
 }
 function togglePanel() {
+  if (!small.matches) return
   const open = panel.hidden
   show(open)
-  if (!small.matches) store('contentsVisible', open)
   if (!open) toggle.focus()
 }
 toggle.onclick = togglePanel
-$('#hide-contents').onclick = togglePanel
-small.onchange = () => show(!small.matches && stored('contentsVisible', true))
+small.onchange = () => show(!small.matches)
 export function dismiss() {
   if (!small.matches || panel.hidden) return false
   togglePanel()
@@ -139,7 +139,7 @@ export function clearChapters() {
   filter.hidden = $('#chapter-steps').hidden = true
   list.textContent = 'Đang tìm các chương…'
   toggle.hidden = false
-  show(!small.matches && stored('contentsVisible', true))
+  show(!small.matches)
 }
 export async function indexBook(file, onJump) {
   if (current === file) return
@@ -151,7 +151,7 @@ export async function indexBook(file, onJump) {
     items = data
     if (!items.length) {
       list.textContent = 'Sách này chưa có mục lục nhận diện được. Ông có thể chuyển theo trang.'
-      show(false)
+      show(!small.matches)
       return
     }
     nodes = items.map((row, i) => {

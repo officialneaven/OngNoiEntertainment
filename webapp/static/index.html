@@ -17,7 +17,7 @@
         <nav aria-label="Chức năng chính">
           <button id="video-tab" aria-pressed="true"><i data-icon="circle-play"></i>Xem video</button>
           <button id="book-tab" aria-pressed="false"><i data-icon="book-open"></i>Đọc sách</button>
-          <a class="nav-link" href="/co-tuong">Cờ tướng</a>
+          <button id="xiangqi-tab" aria-pressed="false"><i data-icon="chess-pawn"></i>Cờ tướng</button>
         </nav>
         <form id="search" role="search" autocomplete="off">
           <i data-icon="search"></i>
@@ -103,6 +103,45 @@
           <button id="more" class="outline" hidden>Xem thêm<i data-icon="chevron-down"></i></button>
         </section>
       </div>
+      <div id="xiangqi" class="workspace" hidden>
+        <aside class="panel sidebar">
+          <div id="xq-games" class="side-body xq-left-side">
+            <button id="xq-new" class="primary xq-new-button"><i data-icon="plus"></i>Ván mới</button>
+            <section class="xq-list-group">
+              <h2>Ván đang chơi</h2>
+              <div id="xq-saved"></div>
+            </section>
+            <section class="xq-list-group">
+              <h2>Cờ thế</h2>
+            <div id="xq-puzzles"></div>
+            </section>
+          </div>
+        </aside>
+        <section id="xq-main" aria-label="Bàn cờ tướng">
+          <div class="xq-table">
+            <button id="xq-undo" class="outline xq-side-control">Đi lại</button>
+            <div id="xq-board" class="xq-board"></div>
+            <label class="xq-engine-control">Máy<select id="xq-level"></select></label>
+          </div>
+        </section>
+        <aside class="panel sidebar">
+          <button class="side-head" aria-controls="xq-record" aria-expanded="true">
+            <i data-icon="list-video"></i>Biên bản ván cờ<i data-icon="chevron-down"></i>
+          </button>
+          <div id="xq-record" class="side-body">
+            <div class="xq-transport">
+              <button id="xq-first" aria-label="Về nước đầu"></button>
+              <button id="xq-prev" aria-label="Nước trước"></button>
+              <button id="xq-play" aria-label="Chạy thử"></button>
+              <button id="xq-next" aria-label="Nước sau"></button>
+              <button id="xq-last" aria-label="Nước cuối"></button>
+            </div>
+            <progress id="xq-progress" max="1" value="0" aria-label="Tiến độ ván cờ"></progress>
+            <p class="xq-step">Bước <b id="xq-step">0</b> / <span id="xq-total">0</span></p>
+            <div id="xq-moves"></div>
+          </div>
+        </aside>
+      </div>
     </main>
     <section id="audio-player" class="panel" hidden aria-label="Đang phát YouTube">
       <div class="audio-meta">
@@ -148,14 +187,13 @@
           <button id="increase" aria-label="Phóng to trang sách">A+</button>
         </div>
         <button class="outline" id="original" hidden>Bản gốc</button>
-        <button class="primary" id="save"><i data-icon="bookmark"></i>Đánh dấu</button>
+        <button class="outline square" id="reader-settings" aria-label="Cài đặt"><i data-icon="settings"></i></button>
       </div>
       <div id="reading-area">
         <aside id="contents" aria-label="Mục lục sách" hidden>
           <div class="contents-head">
             <h2>Mục lục</h2>
             <span class="badge" id="chapter-count"></span>
-            <button id="hide-contents" class="square" aria-label="Đóng mục lục"><i data-icon="x"></i></button>
           </div>
           <input
             type="search"
@@ -174,30 +212,32 @@
             </button>
           </div>
         </aside>
-        <div id="paper" tabindex="0" aria-label="Nội dung trang"></div>
-      </div>
-      <footer>
-        <div id="saved" role="status"></div>
-        <div id="pager">
-          <button id="prev-page" class="outline" aria-label="Trang trước">
-            <i data-icon="chevron-left"></i><span>Trang trước</span>
-          </button>
-          <form id="jump">
-            <label for="number">Trang</label
-            ><input
-              type="number"
-              id="number"
-              min="1"
-              inputmode="numeric"
-              required
-              aria-label="Đến trang"
-            /><span id="total"></span><button aria-label="Đến trang đã nhập">Đi</button>
-          </form>
-          <button id="next-page" class="primary" aria-label="Trang sau">
-            <span>Trang sau</span><i data-icon="chevron-right"></i>
-          </button>
+        <div id="reading-column">
+          <div id="paper" tabindex="0" aria-label="Nội dung trang"></div>
+          <footer>
+            <div id="saved" role="status"></div>
+            <div id="pager">
+              <button id="prev-page" class="outline" aria-label="Trang trước">
+                <i data-icon="chevron-left"></i><span>Trang trước</span>
+              </button>
+              <form id="jump">
+                <label for="number">Trang</label
+                ><input
+                  type="number"
+                  id="number"
+                  min="1"
+                  inputmode="numeric"
+                  required
+                  aria-label="Đến trang"
+                /><span id="total"></span><button aria-label="Đến trang đã nhập">Đi</button>
+              </form>
+              <button id="next-page" class="primary" aria-label="Trang sau">
+                <span>Trang sau</span><i data-icon="chevron-right"></i>
+              </button>
+            </div>
+          </footer>
         </div>
-      </footer>
+      </div>
     </section>
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <div class="dialog-head">
@@ -230,6 +270,11 @@
           </button>
         </div>
       </div>
+      <section id="book-cache" aria-labelledby="book-cache-title">
+        <h3 id="book-cache-title">Cache sách đã mở</h3>
+        <p id="book-cache-note">Xóa cache riêng từng sách khi cần tải và xử lý lại.</p>
+        <div id="book-cache-list" aria-live="polite"></div>
+      </section>
     </dialog>
     <dialog id="backup">
       <div class="dialog-head">

@@ -1,7 +1,7 @@
 """Read a single page in memory. No book markup, scripts or external URLs reach the DOM."""
 
 import base64
-from functools import lru_cache
+from collections import OrderedDict
 from html.parser import HTMLParser
 from io import BytesIO
 import struct
@@ -29,6 +29,8 @@ _ALIASES = {
 _ZIP_FORMATS = {"epub", "cbz", "xps", "docx", "odt"}
 _TEXT_FORMATS = {"txt", "md", "html", "docx", "odt", "fb2"}
 _LOCK = Lock()
+_OPEN_BOOKS = OrderedDict()
+_OPEN_BOOK_LIMIT = 2
 
 
 class _TooLarge(ValueError):
@@ -133,8 +135,12 @@ def _paginate(text: str) -> list[str]:
     return pages
 
 
-@lru_cache(maxsize=2)
 def _open(raw: bytes, kind: str):
+    key = (raw, kind)
+    cached = _OPEN_BOOKS.get(key)
+    if cached is not None:
+        _OPEN_BOOKS.move_to_end(key)
+        return cached
     # Cache by bytes so replacing a file can't return a previous edition.
     if kind in _ZIP_FORMATS:
         with ZipFile(BytesIO(raw)) as archive:
@@ -148,12 +154,30 @@ def _open(raw: bytes, kind: str):
         if struct.unpack_from(">H", raw, header + 12)[0]:
             raise PermissionError
     if kind in _TEXT_FORMATS:
-        return _paginate(_extract_text(raw, kind))
-    doc = pymupdf.open(stream=raw, filetype=kind)
-    if doc.needs_pass:
-        doc.close()
-        raise PermissionError
-    return doc
+        book = _paginate(_extract_text(raw, kind))
+    else:
+        book = pymupdf.open(stream=raw, filetype=kind)
+        if book.needs_pass:
+            book.close()
+            raise PermissionError
+    _OPEN_BOOKS[key] = book
+    while len(_OPEN_BOOKS) > _OPEN_BOOK_LIMIT:
+        _, old = _OPEN_BOOKS.popitem(last=False)
+        close = getattr(old, "close", None)
+        if close:
+            close()
+    return book
+
+
+def forget_book(raw: bytes):
+    """Drop only the parsed document associated with one book's cached bytes."""
+    with _LOCK:
+        for key in list(_OPEN_BOOKS):
+            if key[0] == raw:
+                book = _OPEN_BOOKS.pop(key)
+                close = getattr(book, "close", None)
+                if close:
+                    close()
 
 
 def _page_text(sheet) -> str:
