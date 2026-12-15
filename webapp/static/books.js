@@ -1,5 +1,5 @@
 import { rail } from './recent.js'
-import { $, all, button, icon, api, folder, el, retry, selected, collapse } from './ui.js'
+import { $, all, button, icon, api, folder, el, retry, selected, collapse, staticSite, stored, store } from './ui.js'
 import { openBook, marks, syncMarks } from './reader.js'
 
 let roots,
@@ -8,7 +8,7 @@ let roots,
   results = [],
   shown = 0,
   categories = [],
-  shelf = [],
+  shelf = staticSite ? stored('shelf', []) : [],
   mine = []
 const grid = $('#grid')
 const title = $('#heading')
@@ -26,8 +26,9 @@ const personal = () => path[0]?.id === roots.mine
 const pinned = (file) => shelf.some((f) => f.id === file.id)
 
 export async function addToShelf(file) {
-  const { value } = await api('shelf/' + file.id, { method: 'PUT' })
+  const value = staticSite ? file : (await api('shelf/' + file.id, { method: 'PUT' })).value
   if (!pinned(file)) shelf.push(value)
+  if (staticSite) store('shelf', shelf)
   if (roots && personal() && path.length === 1 && !results.some((row) => row.id === file.id)) {
     results.unshift(value)
     render(shown + 1)
@@ -86,8 +87,9 @@ function entry(file) {
       const remove = pinned(file)
       pin.disabled = true
       try {
-        await api('shelf/' + file.id, { method: remove ? 'DELETE' : 'PUT' })
+        if (!staticSite) await api('shelf/' + file.id, { method: remove ? 'DELETE' : 'PUT' })
         shelf = remove ? shelf.filter((f) => f.id !== file.id) : [...shelf, file]
+        if (staticSite) store('shelf', shelf)
         if (remove && personal()) {
           results = results.filter((f) => f.id !== file.id)
           render(shown)
@@ -191,7 +193,7 @@ export async function showBooks() {
   status.textContent = 'Đang mở tủ sách…'
   $('#mine').disabled = $('#library').disabled = true
   try {
-    const [sources, items] = await Promise.all([api('sources'), api('shelf'), syncMarks()])
+    const [sources, items] = await Promise.all([api('sources'), staticSite ? shelf : api('shelf'), syncMarks()])
     shelf = items
     roots = {
       ...sources,

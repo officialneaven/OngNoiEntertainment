@@ -234,7 +234,8 @@ const session = { kind: 'puzzle', id: null, name: '', puzzle: 0, start: START_FE
 let puzzles = []
 let saved = []
 let puzzleProgress = new Map()
-let level = 2000
+let level = Number(stored('xq-level', 2000))
+if (!LEVELS[level]) level = 2000
 let thinking = false
 let playing = null
 let saveTimer
@@ -304,8 +305,28 @@ function renderBoard(state, last) {
 }
 
 // ---------- Giao diện ----------
+function turnStatus(state) {
+  const status = $('#xq-status')
+  const side = state.side === 'r' ? 'Đỏ' : 'Đen'
+  const label = engineError || (thinking ? 'Máy đang nghĩ…'
+    : playing ? 'Đang phát lại ván cờ…'
+    : !anyLegalMove(state) ? 'Hết ván · ' + side + ' hết nước đi'
+    : session.selected !== null ? 'Ông đang đi quân · ' + side
+    : 'Đến lượt Ông · ' + side)
+  status.textContent = label
+  if (thinking || playing || session.selected !== null) {
+    const spinner = el('span', 'loading-spinner')
+    spinner.setAttribute('aria-hidden', 'true')
+    status.prepend(spinner)
+  }
+}
+
 function render() {
   const state = stateAt(session.cursor)
+  turnStatus(state)
+  if (staticSite && session.name) store('xq-active', {
+    id: session.id, date: session.kind === 'puzzle' ? puzzles[session.puzzle]?.date : null, cursor: session.cursor,
+  })
   renderBoard(state, session.cursor > 0 ? session.moves[session.cursor - 1] : null)
   $('#xq-step').textContent = session.cursor
   $('#xq-total').textContent = session.moves.length
@@ -316,6 +337,7 @@ function render() {
   all('#xq-first, #xq-prev').forEach((node) => (node.disabled = session.cursor === 0))
   all('#xq-next, #xq-last').forEach((node) => (node.disabled = session.cursor >= session.moves.length))
   $('#xq-undo').disabled = !session.moves.length || thinking
+  $('#xq-play').disabled = thinking || !session.moves.length
   $('#xq-undo').title = engineError || ''
 }
 
@@ -411,7 +433,7 @@ function play(from, to) {
     session.id = 'puzzle-' + puzzles[session.puzzle].date
   }
   render()
-  save()
+  save(true)
   engineTurn()
   return true
 }
@@ -451,6 +473,7 @@ function stopPlaying() {
     playing = null
     $('#xq-play').replaceChildren(icon('play'))
     $('#xq-play').setAttribute('aria-label', 'Chạy thử')
+    turnStatus(stateAt(session.cursor))
   }
 }
 
@@ -470,7 +493,7 @@ function togglePlay() {
 function initWasmEngine() {
   if (wasmInitPromise) return wasmInitPromise
   wasmInitPromise = (async () => {
-    const base = '/static/engine/'
+    const base = document.documentElement.dataset.engine || '/static/engine/'
     wasmWorker = new Worker(base + 'worker.js')
     // The worker posts 'ready' only after the engine's Module.engine_ready
     // is set (not only onRuntimeInitialized).
@@ -587,7 +610,7 @@ async function engineTurn() {
 }
 
 // ---------- Lưu ván ----------
-function save() {
+function save(reply = false) {
   const puzzle = session.kind === 'puzzle'
   if ((!puzzle && session.kind !== 'game') || (puzzle && !session.puzzleEdited)) return
   const puzzleDate = puzzle ? puzzles[session.puzzle]?.date : null
@@ -604,19 +627,20 @@ function save() {
     moves: session.moves.map((move) => [move.from, move.to]),
     cursor: session.cursor,
   }
+  if (!backendOk) {
+    const games = stored('xq-games', {})
+    games[id] = { ...payload, reply, updated: Date.now() / 1000 }
+    if (!store('xq-games', games)) $('#xq-status').textContent = 'Chưa lưu được ván trên thiết bị này.'
+    loadSaved()
+    return
+  }
   saveTimer = setTimeout(async () => {
     try {
-      if (backendOk) {
-        await api('games', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        })
-      } else {
-        const all = stored('xq-games', {})
-        all[id] = { ...payload, updated: Date.now() / 1000 }
-        store('xq-games', all)
-      }
+      await api('games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
       await loadSaved()
     } catch (error) {
       if (session.id === id) {
@@ -655,6 +679,7 @@ async function removeGame(id) {
       store('xq-games', all)
     }
     if (session.id === id && session.kind === 'puzzle') {
+      puzzleProgress.delete(puzzles[session.puzzle].date)
       session.puzzleEdited = false
       session.id = null
       openPuzzle(session.puzzle)
@@ -667,7 +692,7 @@ async function removeGame(id) {
 }
 
 // ---------- Mở ván ----------
-function openPuzzle(index) {
+function openPuzzle(index, cursor) {
   const puzzle = puzzles[index]
   if (!puzzle) return
   cancelEngine()
@@ -686,8 +711,10 @@ function openPuzzle(index) {
     selected: null,
     puzzleEdited: Boolean(resume),
   })
+  if (Number.isInteger(cursor) && cursor >= 0 && cursor <= session.moves.length) session.cursor = cursor
   render()
   markActive()
+  if (resume && progress.reply && session.cursor === session.moves.length) engineTurn()
 }
 
 function validLine(fen, moves, cursor) {
@@ -775,6 +802,7 @@ function wire() {
     }
     const piece = state.board[index]
     session.selected = piece && isRed(piece) === (state.side === 'r') ? index : null
+    if (session.selected !== null) stopPlaying()
     render()
   })
 
@@ -814,6 +842,7 @@ function wire() {
   }
   $('#xq-level').onchange = (event) => {
     level = Number(event.target.value)
+    store('xq-level', level)
   }
 }
 
@@ -829,8 +858,17 @@ export async function showXiangqi() {
     } catch {
       puzzles = []
     }
-    renderLists()
-    if (puzzles.length) openPuzzle(0)
+    if (staticSite) {
+      await loadSaved()
+      const last = stored('xq-active', {})
+      const game = saved.find((item) => item.id === last.id)
+      const index = puzzles.findIndex((item) => item.date === last.date)
+      if (game) openGame({ ...game, cursor: last.cursor ?? game.cursor })
+      else if (puzzles.length) openPuzzle(index < 0 ? 0 : index, index < 0 ? undefined : last.cursor)
+    } else {
+      renderLists()
+      if (puzzles.length) openPuzzle(0)
+    }
   }
   // Kiểm tra máy chủ; nếu không có thì dùng engine WASM + lưu trong trình duyệt.
   if (!staticSite) {
@@ -844,7 +882,7 @@ export async function showXiangqi() {
   if (!backendOk) {
     try { await initWasmEngine() } catch (e) { engineError = 'Chưa tải được máy cờ: ' + e.message }
   }
-  await loadSaved()
+  if (!staticSite) await loadSaved()
   render()
 }
 

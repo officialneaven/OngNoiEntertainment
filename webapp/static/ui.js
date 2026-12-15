@@ -44,11 +44,20 @@ export function selected(node, active) {
 export async function api(path, options = {}) {
   let response
   try {
-    response = await fetch('/api/' + path, options)
+    let url = '/api/' + path
+    if (staticSite) {
+      const [route, query] = path.split('?')
+      const params = new URLSearchParams(query)
+      params.set('path', route)
+      url = route === 'playlists' ? '/static/youtube.json' : '/api/library?' + params
+    }
+    response = await fetch(url, options)
   } catch {
     throw Error('Mất kết nối với máy chủ.')
   }
   if (!response.ok) {
+    if (staticSite && response.status === 401 && path !== 'login')
+      window.dispatchEvent(new Event('library-locked'))
     const error = await response.json().catch(() => null)
     throw Error(typeof error?.detail === 'string' ? error.detail : 'Chưa tải được dữ liệu.')
   }

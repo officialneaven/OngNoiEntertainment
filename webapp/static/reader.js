@@ -1,5 +1,5 @@
 import { clearChapters, indexBook, locate, updateChapter, dismiss } from './chapters.js'
-import { $, el, button, icon, stored, store, api, retry } from './ui.js'
+import { $, el, button, icon, stored, store, api, retry, staticSite } from './ui.js'
 import { beginStream, stopStream, fetchPage, offset, restore, updateStream } from './stream.js'
 
 const paper = $('#paper')
@@ -17,6 +17,7 @@ let saving = Promise.resolve()
 const key = () => 'book_' + current.id
 
 export async function syncMarks() {
+  if (staticSite) return
   try {
     const remote = await api('progress')
     for (const [id, mark] of Object.entries(remote)) {
@@ -53,6 +54,10 @@ function save() {
     return
   marks[id] = record
   const local = store('progress', marks)
+  if (staticSite) {
+    saved.textContent = local ? 'Đã lưu trên thiết bị này' : 'Chưa lưu được vị trí đọc.'
+    return
+  }
   const owner = ticket
   saved.textContent = 'Đang lưu…'
   saving = saving.then(async () => {

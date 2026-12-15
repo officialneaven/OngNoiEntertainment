@@ -3,7 +3,7 @@ import { marks } from './reader.js'
 import { bookName, addToShelf } from './books.js'
 import { startTime, timeLabel, savedVideos, watchKey } from './recent.js'
 
-export function setupSearch(select) {
+export function setupSearch(select, search = (term) => api('search?q=' + encodeURIComponent(term))) {
   const form = $('#search'),
     input = $('#query'),
     panel = $('#suggestions'),
@@ -92,7 +92,7 @@ export function setupSearch(select) {
   }
   async function query(id, term) {
     try {
-      const data = await api('search?q=' + encodeURIComponent(term))
+      const data = await search(term)
       if (id !== version) return
       if (active < 0 && !matches.contains(document.activeElement)) render(data)
       if (data.indexing) timer = setTimeout(() => query(id, term), 2200)

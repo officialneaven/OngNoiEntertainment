@@ -82,6 +82,13 @@
           <div id="tracks" class="side-body tracks-list"></div>
         </aside>
       </div>
+      <form id="library-login" class="panel" hidden>
+        <h1><i data-icon="book-open"></i> Tủ sách gia đình</h1>
+        <label for="family-password">Mật khẩu gia đình</label>
+        <input id="family-password" type="password" autocomplete="current-password" required maxlength="128" />
+        <button type="submit" class="primary">Mở tủ sách</button>
+        <div id="login-status" role="status"></div>
+      </form>
       <div id="books" class="workspace" hidden>
         <section id="reading" class="resume" hidden></section>
         <aside class="panel sidebar">
@@ -97,7 +104,10 @@
           </div>
         </aside>
         <section id="book-main">
-          <h1 id="heading">Sách của tôi</h1>
+          <div class="book-heading">
+            <h1 id="heading">Sách của tôi</h1>
+            <button id="library-logout" class="outline" hidden>Đăng xuất</button>
+          </div>
           <div id="results" role="status"></div>
           <div id="grid"></div>
           <button id="more" class="outline" hidden>Xem thêm<i data-icon="chevron-down"></i></button>
@@ -118,6 +128,7 @@
           </div>
         </aside>
         <section id="xq-main" aria-label="Bàn cờ tướng">
+          <div id="xq-status" role="status" aria-live="polite">Đang tải bàn cờ…</div>
           <div class="xq-table">
             <button id="xq-undo" class="outline xq-side-control">Đi lại</button>
             <div id="xq-board" class="xq-board"></div>

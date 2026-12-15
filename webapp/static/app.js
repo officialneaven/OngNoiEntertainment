@@ -77,6 +77,7 @@ function art(item, large = false) {
 function updateTitle(i) {
   track = i
   const item = current.items[i]
+  if (staticSite) store('last-video', { playlist: current.id, id: item.id })
   $('#title').textContent = item.title
   $('#series').replaceChildren(
     icon('music-2'),
@@ -429,17 +430,11 @@ async function loadVideo() {
       }),
     )
     $('#video-main').hidden = false
-    choose(0)
+    const lastVideo = staticSite && stored('last-video', null)
+    const index = Math.max(0, lists.findIndex((list) => list.id === lastVideo?.playlist))
+    choose(index, false, Math.max(0, lists[index].items.findIndex((item) => item.id === lastVideo?.id)))
     await Promise.all([syncVideo(), syncMarks()])
     refreshWatching()
-    if (location.hash === '#doc-sach') {
-      const latest = Object.entries(marks)
-        .filter(([k, m]) => k.startsWith('book_') && m?.name)
-        .sort((a, b) => b[1].updated - a[1].updated)
-      const last = latest.find(([key]) => key === 'book_' + history.state?.fileId) || latest[0]
-      switchTab('books')
-      if (last) resumeBook({ id: last[0].slice(5), name: last[1].name }, true)
-    }
   } catch (e) {
     retry($('#playlists'), e, loadVideo)
   }
@@ -549,14 +544,19 @@ modal.onclose = () => {
   $('#drive-media').replaceChildren()
   refreshWatching()
 }
+let unlocked = !staticSite
+const login = $('#library-login')
+const message = $('#login-status')
 function switchTab(view) {
+  if (staticSite) store('active-tab', view)
   const books = view === 'books'
   const xiangqi = view === 'xiangqi'
   $('#video-tab').setAttribute('aria-pressed', view === 'video')
   $('#book-tab').setAttribute('aria-pressed', books)
   $('#xiangqi-tab').setAttribute('aria-pressed', xiangqi)
   $('#videos').hidden = books || xiangqi
-  $('#books').hidden = !books
+  login.hidden = !books || unlocked
+  $('#books').hidden = !books || !unlocked
   $('#xiangqi').hidden = !xiangqi
   if (xiangqi) {
     $('#audio-player').hidden = true
@@ -564,7 +564,7 @@ function switchTab(view) {
   } else if (books) {
     if (player && current) movePlayer($('#audio-video'))
     else if (current) poster()
-    showBooks()
+    if (unlocked) showBooks()
     updateAudioPlayer()
   } else {
     movePlayer(stage)
@@ -578,11 +578,87 @@ $('#book-tab').onclick = () => switchTab('books')
 $('#video-tab').onclick = () => switchTab('video')
 $('#xiangqi-tab').onclick = () => switchTab('xiangqi')
 initXiangqi()
+
+function restoreReader() {
+  if (location.hash !== '#doc-sach' || !unlocked) return
+  const latest = Object.entries(marks)
+    .filter(([k, m]) => k.startsWith('book_') && m?.name)
+    .sort((a, b) => b[1].updated - a[1].updated)
+  const last = latest.find(([key]) => key === 'book_' + history.state?.fileId) || latest[0]
+  if (last) resumeBook({ id: last[0].slice(5), name: last[1].name }, true)
+}
+function setAccess(value) {
+  unlocked = value
+  $('#query').placeholder = unlocked ? 'Tìm video, sách…' : 'Tìm video…'
+  $('#library-logout').hidden = !unlocked
+  if ($('#book-tab').getAttribute('aria-pressed') === 'true') {
+    switchTab('books')
+    restoreReader()
+  }
+}
+function sendLogin(action, password) {
+  return api(action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  })
+}
+async function hostedSearch(term) {
+  const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
+  const words = plain(term).split(/\s+/)
+  const videos = lists.flatMap((list) => list.items
+    .filter((item) => words.every((word) => plain(item.title + ' ' + list.name).includes(word)))
+    .map((item) => ({ source: 'youtube', id: item.id, name: item.title, playlist: list.id })))
+  if (!unlocked) return { files: videos }
+  const data = await api('drive/search?q=' + encodeURIComponent(term))
+  return { ...data, files: [...videos, ...data.files] }
+}
 if (staticSite) {
-  for (const node of all('#video-tab, #book-tab, #search, #book-cache')) node.hidden = true
-  $('.settings').style.gridColumn = '-2'
-  switchTab('xiangqi')
+  $('#drive').hidden = $('#use-backup').closest('label').hidden = $('#book-cache').hidden = true
+  const submit = login.querySelector('button')
+  const password = $('#family-password')
+  window.addEventListener('library-locked', () => location.reload())
+  login.onsubmit = async (event) => {
+    event.preventDefault()
+    submit.disabled = true
+    message.textContent = 'Đang mở tủ sách…'
+    try {
+      await sendLogin('login', password.value)
+      password.value = ''
+      message.textContent = ''
+      setAccess(true)
+    } catch (error) {
+      message.textContent = error.message
+    } finally {
+      submit.disabled = false
+    }
+  }
+  $('#library-logout').onclick = async () => {
+    try {
+      await sendLogin('logout', '')
+      location.reload()
+    } catch (error) {
+      $('#results').textContent = error.message
+    }
+  }
+  setupSearch(openResult, hostedSearch)
+  $('#query').placeholder = 'Tìm video…'
+  const tab = location.hash === '#doc-sach' ? 'books' : stored('active-tab', 'video')
+  if (tab === 'books' || tab === 'xiangqi') switchTab(tab)
+  loadVideo()
+  submit.disabled = true
+  message.textContent = 'Đang kiểm tra đăng nhập…'
+  api('session').then(({ loggedIn }) => {
+    message.textContent = ''
+    if (loggedIn) setAccess(true)
+  }).catch((error) => { message.textContent = error.message })
+    .finally(() => { submit.disabled = false })
 } else {
   setupSearch(openResult)
-  loadVideo()
+  loadVideo().then(() => {
+    if (location.hash === '#doc-sach') {
+      switchTab('books')
+      restoreReader()
+    }
+  })
 }

@@ -1,4 +1,4 @@
-import { $, button, el, icon, api, stored, store } from './ui.js'
+import { $, button, el, icon, api, stored, store, staticSite } from './ui.js'
 
 export const savedVideos = stored('watching', {})
 export const watchKey = (f) => f.source + '_' + f.id
@@ -10,6 +10,7 @@ export function timeLabel(seconds) {
 }
 let queued = Promise.resolve()
 export async function syncVideo() {
+  if (staticSite) return
   await queued
   try {
     const remote = await api('watching')
@@ -31,6 +32,7 @@ export function remember(file, seconds, duration, end = false) {
   if (Math.abs((savedVideos[key]?.seconds ?? -1) - mark.seconds) < 0.25 && !end) return
   savedVideos[key] = mark
   store('watching', savedVideos)
+  if (staticSite) return
   queued = queued
     .then(async () => {
       const res = await api('watching', {

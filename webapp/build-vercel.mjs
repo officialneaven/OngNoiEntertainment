@@ -1,6 +1,12 @@
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { basename } from 'node:path'
+import { createHash } from 'node:crypto'
 
-// The family API and its private configuration stay on the local server.
-cpSync('static', 'dist/static', { recursive: true, filter: (path) => !path.endsWith('index.html') })
+// Only public assets enter dist. Change the engine URL whenever its bytes change.
+cpSync('static', 'dist/static', { recursive: true, filter: (path) => !['index.html', 'engine'].includes(basename(path)) })
+const hash = createHash('sha256')
+for (const file of readdirSync('static/engine').sort()) hash.update(file).update(readFileSync('static/engine/' + file))
+const engine = '/static/engine/' + hash.digest('hex').slice(0, 16) + '/'
+cpSync('static/engine', 'dist' + engine, { recursive: true })
 const html = readFileSync('static/index.html', 'utf8')
-writeFileSync('dist/index.html', html.replace('<html lang="vi">', '<html lang="vi" data-static>'))
+writeFileSync('dist/index.html', html.replace('<html lang="vi">', `<html lang="vi" data-static data-engine="${engine}">`))

@@ -2,5 +2,9 @@
   "framework": null,
   "installCommand": "",
   "buildCommand": "node build-vercel.mjs",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "headers": [{
+    "source": "/static/engine/:version/(.*)",
+    "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+  }]
 }
