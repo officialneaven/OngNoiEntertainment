@@ -25,6 +25,18 @@ const kind = (file) => (file.name.includes('.') ? file.name.split('.').pop().toU
 const personal = () => path[0]?.id === roots.mine
 const pinned = (file) => shelf.some((f) => f.id === file.id)
 
+window.addEventListener('sync-data', ({ detail }) => {
+  if (detail.includes('shelf')) {
+    shelf = stored('shelf', [])
+    if (roots && personal() && path.length === 1)
+      results = [...new Map([...mine, ...shelf].map((file) => [file.id, file])).values()]
+  }
+  if (roots && (detail.includes('shelf') || detail.includes('progress'))) {
+    recentBooks()
+    render(Math.max(24, shown))
+  }
+})
+
 export async function addToShelf(file) {
   const value = staticSite ? file : (await api('shelf/' + file.id, { method: 'PUT' })).value
   if (!pinned(file)) shelf.push(value)

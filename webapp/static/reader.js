@@ -5,6 +5,9 @@ import { beginStream, stopStream, fetchPage, offset, restore, updateStream } fro
 const paper = $('#paper')
 const saved = $('#saved')
 export const marks = stored('progress', {})
+window.addEventListener('sync-data', ({ detail }) => {
+  if (detail.includes('progress')) Object.assign(marks, stored('progress', {}))
+})
 let current,
   pageData,
   ticket = 0,

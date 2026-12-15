@@ -1,3 +1,5 @@
+import { startSync, track } from './sync.js'
+
 export const $ = (selector) => document.querySelector(selector)
 export const staticSite = document.documentElement.hasAttribute('data-static')
 export const all = (selector) => [...document.querySelectorAll(selector)]
@@ -31,7 +33,9 @@ export function stored(key, fallback) {
 }
 export function store(key, value) {
   try {
+    const previous = staticSite ? stored(key, null) : null
     localStorage.setItem(key, JSON.stringify(value))
+    if (staticSite) track(key, previous, value)
     return true
   } catch {
     return false
@@ -69,3 +73,5 @@ export function collapse() {
   all('.side-head:not(:disabled)').forEach((b) => b.setAttribute('aria-expanded', 'false'))
   window.scrollTo(0, 0)
 }
+
+if (staticSite) await startSync().catch(() => {})

@@ -671,7 +671,7 @@ async function loadSaved() {
     } else {
       games = Object.values(stored('xq-games', {}))
     }
-    saved = games.filter((game) => game.kind !== 'puzzle')
+    saved = games.filter((game) => game.kind !== 'puzzle').sort((a, b) => b.updated - a.updated)
     puzzleProgress = new Map(games.filter((game) => game.kind === 'puzzle').map((game) => [game.puzzle, game]))
   } catch {
     saved = []
@@ -865,6 +865,16 @@ function wire() {
   }
 }
 
+window.addEventListener('sync-data', async ({ detail }) => {
+  if (!detail.includes('xq-games') || !puzzles.length) return
+  await loadSaved()
+  if (thinking || playing || session.selected !== null || !session.id) return
+  const game = stored('xq-games', {})[session.id]
+  if (!game || game.moves.length === session.moves.length && game.cursor === session.cursor) return
+  if (game.kind === 'puzzle') openPuzzle(session.puzzle)
+  else openGame(game)
+})
+
 export async function showXiangqi() {
   wire()
   const first = !puzzles.length
@@ -891,9 +901,9 @@ export async function showXiangqi() {
   await loadSaved()
   if (first && !session.name) {
     const last = stored('xq-active', {})
-    const game = saved.find((item) => item.id === last.id)
+    const game = saved.find((item) => item.id === last.id) || (!last.date && saved[0])
     const index = puzzles.findIndex((item) => item.date === last.date)
-    if (game) openGame({ ...game, cursor: Math.min(last.cursor ?? game.cursor, game.moves.length) })
+    if (game) openGame({ ...game, cursor: Math.min(game.id === last.id ? last.cursor ?? game.cursor : game.cursor, game.moves.length) })
     else if (puzzles.length) openPuzzle(index < 0 ? 0 : index, index < 0 ? undefined : last.cursor)
   }
   if (!backendOk) {

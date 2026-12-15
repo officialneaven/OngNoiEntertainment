@@ -574,6 +574,12 @@ $('#book-tab').onclick = () => switchTab('books')
 $('#video-tab').onclick = () => switchTab('video')
 $('#xiangqi-tab').onclick = () => switchTab('xiangqi')
 initXiangqi()
+window.addEventListener('sync-data', ({ detail }) => {
+  if (detail.includes('watching')) {
+    Object.assign(savedVideos, stored('watching', {}))
+    refreshWatching()
+  }
+})
 
 function restoreReader() {
   if (location.hash !== '#doc-sach') return
