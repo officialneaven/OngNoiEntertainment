@@ -1,5 +1,5 @@
 // Cờ tướng: bàn cờ, luật cờ, cờ thế và đấu với máy Pikafish.
-import { $, all, el, button, icon, selected, api } from './ui.js'
+import { $, all, el, button, icon, selected, api, stored, store } from './ui.js'
 
 const START_FEN = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1'
 const NAMES = {
@@ -241,6 +241,12 @@ let saveTimer
 let engineTurnId = 0
 let engineAbort = null
 let engineError = ''
+let backendOk = true
+let wasmWorker = null
+let wasmReady = false
+let wasmInitPromise = null
+let wasmReady = false
+let wasmInitPromise = null
 
 function stateAt(cursor) {
   let state = parseFen(session.start)
@@ -464,6 +470,64 @@ function togglePlay() {
   render()
 }
 
+// ---------- WASM engine ----------
+function initWasmEngine() {
+  if (wasmInitPromise) return wasmInitPromise
+  wasmInitPromise = (async () => {
+    const base = '/static/engine/'
+    wasmWorker = new Worker(base + 'worker.js')
+    const readyPromise = new Promise((resolve, reject) => {
+      const onMsg = (e) => {
+        const d = e.data || {}
+        if (d.type === 'ready') { wasmWorker.removeEventListener('message', onMsg); resolve() }
+        else if (d.type === 'error') { wasmWorker.removeEventListener('message', onMsg); reject(new Error(d.error)) }
+      }
+      wasmWorker.addEventListener('message', onMsg)
+    })
+    wasmWorker.postMessage({ type: 'init', base })
+    await readyPromise
+    wasmReady = true
+  })()
+  return wasmInitPromise
+}
+
+function wasmMove(fen, movetime) {
+  return new Promise((resolve, reject) => {
+    let best = null
+    const onMsg = (e) => {
+      const d = e.data || {}
+      if (d.type === 'line') {
+        const m = String(d.line).match(/^bestmove\s+(\S+)/)
+        if (m) best = m[1]
+      } else if (d.type === 'error') {
+        wasmWorker.removeEventListener('message', onMsg)
+        reject(new Error(d.error))
+      }
+    }
+    wasmWorker.addEventListener('message', onMsg)
+    wasmWorker.postMessage({ type: 'command', command: 'uci' })
+    wasmWorker.postMessage({ type: 'command', command: 'isready' })
+    wasmWorker.postMessage({ type: 'command', command: 'position fen ' + fen })
+    wasmWorker.postMessage({ type: 'command', command: 'go movetime ' + movetime })
+    // Resolve when bestmove arrives.
+    const check = setInterval(() => {
+      if (best) {
+        clearInterval(check)
+        wasmWorker.removeEventListener('message', onMsg)
+        resolve(best)
+      }
+    }, 50)
+    // Timeout safety.
+    setTimeout(() => {
+      if (!best) {
+        clearInterval(check)
+        wasmWorker.removeEventListener('message', onMsg)
+        reject(new Error('Máy chưa trả lời.'))
+      }
+    }, movetime + 10000)
+  })
+}
+
 // ---------- Máy ----------
 async function engineTurn() {
   const state = stateAt(session.cursor)
@@ -484,16 +548,23 @@ async function engineTurn() {
   engineError = ''
   render()
   try {
-    const result = await api('xiangqi/move', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fen: position, movetime: level }),
-      signal: controller.signal,
-    })
+    let moveText = ''
+    if (backendOk) {
+      const result = await api('xiangqi/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fen: position, movetime: level }),
+        signal: controller.signal,
+      })
+      moveText = result.move || ''
+    } else {
+      await initWasmEngine()
+      moveText = await wasmMove(position, level)
+    }
     // Phản hồi của lượt cũ: bỏ qua, không đụng vào trạng thái hiện tại.
     if (requestId !== engineTurnId || controller.signal.aborted) return
     if (!stillCurrent()) return
-    const parts = String(result.move || '').match(/^([a-i]\d{1,2})([a-i]\d{1,2})$/)
+    const parts = String(moveText).match(/^([a-i]\d{1,2})([a-i]\d{1,2})$/)
     if (!parts) throw Error('Máy trả về nước đi không hợp lệ.')
     const from = engineIndex(parts[1])
     const to = engineIndex(parts[2])
@@ -535,11 +606,17 @@ function save() {
   }
   saveTimer = setTimeout(async () => {
     try {
-      await api('games', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
+      if (backendOk) {
+        await api('games', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      } else {
+        const all = stored('xq-games', {})
+        all[id] = { ...payload, updated: Date.now() / 1000 }
+        store('xq-games', all)
+      }
       await loadSaved()
     } catch (error) {
       if (session.id === id) {
@@ -552,7 +629,12 @@ function save() {
 
 async function loadSaved() {
   try {
-    const games = await api('games')
+    let games = []
+    if (backendOk) {
+      games = await api('games')
+    } else {
+      games = Object.values(stored('xq-games', {}))
+    }
     saved = games.filter((game) => game.kind !== 'puzzle')
     puzzleProgress = new Map(games.filter((game) => game.kind === 'puzzle').map((game) => [game.puzzle, game]))
   } catch {
@@ -565,7 +647,13 @@ async function loadSaved() {
 
 async function removeGame(id) {
   try {
-    await api('games/' + encodeURIComponent(id), { method: 'DELETE' })
+    if (backendOk) {
+      await api('games/' + encodeURIComponent(id), { method: 'DELETE' })
+    } else {
+      const all = stored('xq-games', {})
+      delete all[id]
+      store('xq-games', all)
+    }
     if (session.id === id && session.kind === 'puzzle') {
       session.puzzleEdited = false
       session.id = null
@@ -743,6 +831,16 @@ export async function showXiangqi() {
     }
     renderLists()
     if (puzzles.length) openPuzzle(0)
+  }
+  // Kiểm tra máy chủ; nếu không có thì dùng engine WASM + lưu trong trình duyệt.
+  try {
+    const probe = await fetch('/api/progress')
+    backendOk = probe.ok
+  } catch {
+    backendOk = false
+  }
+  if (!backendOk) {
+    try { await initWasmEngine() } catch (e) { engineError = 'Chưa tải được máy cờ: ' + e.message }
   }
   await loadSaved()
   render()
