@@ -1,5 +1,7 @@
 """Read-only catalogue for the family library and its Drive video backup."""
+import base64
 import json
+import os
 import re
 import threading
 import time
@@ -19,11 +21,14 @@ def _config(name: str):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-_sources = _config("sources")
+cloud = json.loads(base64.b64decode(os.environ["ONG_LIBRARY"])) if os.getenv("ONG_LIBRARY") else None
+_sources = cloud or _config("sources")
 MYBOOK_FOLDER = _sources["mine"]
 LIB_FOLDER = _sources["library"]
-ROOT_DRIVE_FOLDER = _sources["media"]
-_ROOTS = {MYBOOK_FOLDER, LIB_FOLDER, ROOT_DRIVE_FOLDER}
+ROOT_DRIVE_FOLDER = _sources.get("media")
+_ROOTS = {MYBOOK_FOLDER, LIB_FOLDER}
+if not cloud:
+    _ROOTS.add(ROOT_DRIVE_FOLDER)
 _FOLDER = "application/vnd.google-apps.folder"
 _FILES = "https://www.googleapis.com/drive/v3/files"
 _LIMIT = 96 * 1024 * 1024
@@ -46,7 +51,7 @@ def _token(rejected: str | None = None) -> str:
         if _access and _access != rejected:
             return _access
         try:
-            saved = json.loads((BASE.parent / "token.json").read_text(encoding="utf-8"))
+            saved = cloud or json.loads((BASE.parent / "token.json").read_text(encoding="utf-8"))
             if saved.get("access_token") and rejected is None:
                 _access = saved["access_token"]
             else:
