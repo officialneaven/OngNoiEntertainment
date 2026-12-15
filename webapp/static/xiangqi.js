@@ -211,8 +211,8 @@ const fileNumber = (red, col) => (red ? 9 - col : col + 1)
 const algebraic = (index) => String.fromCharCode(97 + (index % 9)) + (9 - Math.floor(index / 9))
 // Cờ thế ghi ô kiểu a0..i9 (hàng dưới cùng là 0).
 const squareIndex = (name) => (9 - Number(name.slice(1))) * 9 + (name.charCodeAt(0) - 97)
-// Máy Pikafish ghi ô kiểu a1..i10 (hàng dưới cùng là 1).
-const engineIndex = (name) => (10 - Number(name.slice(1))) * 9 + (name.charCodeAt(0) - 97)
+// Pikafish dùng cùng tọa độ 0-based a0..i9 của bàn cờ.
+const engineIndex = (name) => squareIndex(name)
 
 function notation(board, from, to) {
   const names = NAMES.vi
@@ -243,8 +243,6 @@ let engineAbort = null
 let engineError = ''
 let backendOk = true
 let wasmWorker = null
-let wasmReady = false
-let wasmInitPromise = null
 let wasmReady = false
 let wasmInitPromise = null
 
@@ -413,10 +411,8 @@ function play(from, to) {
     session.id = 'puzzle-' + puzzles[session.puzzle].date
   }
   render()
-  if (session.kind === 'game') {
-    save()
-    engineTurn()
-  } else save()
+  save()
+  engineTurn()
   return true
 }
 
@@ -476,12 +472,24 @@ function initWasmEngine() {
   wasmInitPromise = (async () => {
     const base = '/static/engine/'
     wasmWorker = new Worker(base + 'worker.js')
+    // The worker posts 'ready' only after the engine's Module.engine_ready
+    // is set (not only onRuntimeInitialized).
     const readyPromise = new Promise((resolve, reject) => {
+      let settled = false
+      const cleanup = () => {
+        wasmWorker.removeEventListener('message', onMsg)
+        clearTimeout(timeoutId)
+      }
       const onMsg = (e) => {
         const d = e.data || {}
-        if (d.type === 'ready') { wasmWorker.removeEventListener('message', onMsg); resolve() }
-        else if (d.type === 'error') { wasmWorker.removeEventListener('message', onMsg); reject(new Error(d.error)) }
+        if (settled) return
+        if (d.type === 'ready') { settled = true; cleanup(); resolve() }
+        else if (d.type === 'error') { settled = true; cleanup(); reject(new Error(d.error)) }
       }
+      // Timeout: the engine must report ready within 30 s.
+      const timeoutId = setTimeout(() => {
+        if (!settled) { settled = true; cleanup(); reject(new Error('Máy cờ WASM chưa khởi động.')) }
+      }, 30000)
       wasmWorker.addEventListener('message', onMsg)
     })
     wasmWorker.postMessage({ type: 'init', base })
@@ -493,51 +501,43 @@ function initWasmEngine() {
 
 function wasmMove(fen, movetime) {
   return new Promise((resolve, reject) => {
-    let best = null
+    let settled = false
+    const cleanup = () => {
+      wasmWorker.removeEventListener('message', onMsg)
+      clearTimeout(timeoutId)
+    }
     const onMsg = (e) => {
       const d = e.data || {}
       if (d.type === 'line') {
         const m = String(d.line).match(/^bestmove\s+(\S+)/)
-        if (m) best = m[1]
+        // Resolve only after the bestmove line arrives.
+        if (m && !settled) { settled = true; cleanup(); resolve(m[1]) }
       } else if (d.type === 'error') {
-        wasmWorker.removeEventListener('message', onMsg)
-        reject(new Error(d.error))
+        if (!settled) { settled = true; cleanup(); reject(new Error(d.error)) }
       }
     }
+    // Timeout safety: no bestmove within movetime + 10 s.
+    const timeoutId = setTimeout(() => {
+      if (!settled) { settled = true; cleanup(); reject(new Error('Máy chưa trả lời.')) }
+    }, movetime + 10000)
     wasmWorker.addEventListener('message', onMsg)
     wasmWorker.postMessage({ type: 'command', command: 'uci' })
     wasmWorker.postMessage({ type: 'command', command: 'isready' })
     wasmWorker.postMessage({ type: 'command', command: 'position fen ' + fen })
     wasmWorker.postMessage({ type: 'command', command: 'go movetime ' + movetime })
-    // Resolve when bestmove arrives.
-    const check = setInterval(() => {
-      if (best) {
-        clearInterval(check)
-        wasmWorker.removeEventListener('message', onMsg)
-        resolve(best)
-      }
-    }, 50)
-    // Timeout safety.
-    setTimeout(() => {
-      if (!best) {
-        clearInterval(check)
-        wasmWorker.removeEventListener('message', onMsg)
-        reject(new Error('Máy chưa trả lời.'))
-      }
-    }, movetime + 10000)
   })
 }
 
 // ---------- Máy ----------
 async function engineTurn() {
   const state = stateAt(session.cursor)
-  if (session.kind !== 'game' || thinking || !anyLegalMove(state)) return
+  if ((session.kind !== 'game' && session.kind !== 'puzzle') || thinking || !anyLegalMove(state)) return
   const requestId = ++engineTurnId
   const gameId = session.id
   const cursor = session.cursor
   const position = fenOf(state)
   const stillCurrent = () =>
-    session.kind === 'game' &&
+    (session.kind === 'game' || session.kind === 'puzzle') &&
     session.id === gameId &&
     session.cursor === cursor &&
     fenOf(stateAt(session.cursor)) === position
@@ -600,7 +600,7 @@ function save() {
     name: session.name,
     kind: puzzle ? 'puzzle' : 'game',
     puzzle: puzzleDate,
-    fen: session.start,
+    fen: puzzle ? fenOf(parseFen(session.start)) : session.start,
     moves: session.moves.map((move) => [move.from, move.to]),
     cursor: session.cursor,
   }

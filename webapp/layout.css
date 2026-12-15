@@ -1559,6 +1559,8 @@ footer {
 #reading-area {
   display: grid;
   grid-template-columns: minmax(0, var(--chapter-width)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
   min-height: 0;
   position: relative;
 }
