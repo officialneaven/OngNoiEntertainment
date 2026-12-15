@@ -13,8 +13,8 @@ latest release and put both files in this folder:
 3. Extract `Pikafish-Windows-x86-64-universal.exe` and rename it to `pikafish.exe`
 4. Extract `pikafish.nnue` next to it
 
-`main.py` starts the engine by the name `pikafish.exe` and expects
-`pikafish.nnue` in the same folder.
+`main.py` starts the engine by the name `pikafish.exe` on Windows and
+`pikafish` on Linux/macOS, and expects `pikafish.nnue` in the same folder.
 
 ## Source and license
 

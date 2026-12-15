@@ -345,7 +345,7 @@ def media(file_id: str, request: Request):
     return catalog.stream_media(file_id, request.headers.get("range"))
 
 
-ENGINE = ROOT / "engine" / "pikafish.exe"
+ENGINE = ROOT / "engine" / ("pikafish.exe" if os.name == "nt" else "pikafish")
 
 
 class XiangqiMove(BaseModel):
