@@ -2057,6 +2057,26 @@ footer {
 .news-panel {
   container: news / inline-size;
 }
+.news-panel .hub-card-head {
+  flex-wrap: wrap;
+}
+.news-panel .select-field,
+.news-panel select {
+  min-width: 0;
+}
+#news-more {
+  justify-self: center;
+}
+@container news (width < 33rem) {
+  .news-panel .hub-card-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .news-panel .select-field { grid-row: 2; }
+  .news-panel select { width: 100%; }
+  #hub-news-refresh { grid-area: 1 / 2; justify-self: end; }
+}
+@container news (width < 21rem) {
+  .news-panel .select-field { grid-row: auto; grid-column: 1 / -1; }
+  .news-panel .hub-card-head { grid-template-columns: minmax(0, 1fr) auto; }
+}
 .tab-list {
   display: flex;
   gap: var(--space-1);
@@ -2128,16 +2148,11 @@ footer {
   }
 }
 
-@container news (19rem <= width < 23rem) {
-  .news-panel .tab-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .news-panel .tab-list button:first-child { grid-column: 1 / -1; }
-}
-@container news (width < 19rem) {
+@container news (width < 23rem) {
   .news-panel .tab-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .news-panel .tab-list button:first-child { grid-column: 1 / -1; }
 }
 
 /* Football page */

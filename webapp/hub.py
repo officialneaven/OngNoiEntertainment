@@ -3,21 +3,26 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
 
 import httpx
 from fastapi import HTTPException
 
-SOURCES = (
-    ("Thời sự", "https://vnexpress.net/rss/thoi-su.rss"),
-    ("Kinh doanh", "https://vnexpress.net/rss/kinh-doanh.rss"),
-    ("Giải trí", "https://vnexpress.net/rss/giai-tri.rss"),
-    ("Thể thao", "https://vnexpress.net/rss/the-thao.rss"),
-    ("Sức khỏe", "https://vnexpress.net/rss/suc-khoe.rss"),
-    ("Đời sống", "https://vnexpress.net/rss/doi-song.rss"),
+TOPICS = (
+    ("Thời sự", "thoi-su"), ("Kinh doanh", "kinh-doanh"),
+    ("Giải trí", "giai-tri"), ("Thể thao", "the-thao"),
+    ("Sức khỏe", "suc-khoe"), ("Đời sống", "doi-song"),
 )
-_client = httpx.Client(timeout=httpx.Timeout(8, connect=4), headers={"User-Agent": "GocCuaOng/1.0"})
+SOURCES = [
+    (paper, category, f"https://{host}/rss/{slug}.rss")
+    for paper, host in (("VnExpress", "vnexpress.net"), ("Dân trí", "dantri.com.vn"))
+    for category, slug in TOPICS
+] + [("Quân đội nhân dân", "Quốc phòng", "https://www.qdnd.vn/rss/cate/quoc-phong-an-ninh-3424.rss")]
+VIETNAM = timezone(timedelta(hours=7))
+_client = httpx.Client(timeout=httpx.Timeout(8, connect=4), headers={"User-Agent": "GocCuaOng/1.0"},
+                       follow_redirects=True, max_redirects=3)
 _cache = {}
 _TTL = 600
 
@@ -31,8 +36,8 @@ def _image(description: str) -> str:
     return match.group(1) if match else ""
 
 
-def _feed(source: tuple[str, str]) -> list[dict]:
-    name, url = source
+def _feed(source: tuple[str, str, str]) -> list[dict]:
+    paper, name, url = source
     try:
         response = _client.get(url)
         response.raise_for_status()
@@ -47,30 +52,38 @@ def _feed(source: tuple[str, str]) -> list[dict]:
             continue
         description = node.findtext("description") or ""
         try:
-            date = parsedate_to_datetime(node.findtext("pubDate") or "").timestamp()
-        except (TypeError, ValueError):
-            date = 0
+            published = parsedate_to_datetime(node.findtext("pubDate") or "")
+            if published.tzinfo is None:
+                published = published.replace(tzinfo=VIETNAM)
+            date = published.timestamp()
+        except (TypeError, ValueError, OverflowError, OSError):
+            continue
         items.append({
             "title": title,
             "link": link,
-            "source": "VnExpress",
+            "source": paper,
             "category": name,
             "time": date,
             "image": _image(description),
         })
-        if len(items) >= 4:
-            break
     return items
 
 
 def news() -> list[dict]:
     now = time.time()
-    hit = _cache.get("news")
-    if hit and hit[0] > now:
-        return hit[1]
+    today = datetime.fromtimestamp(now, VIETNAM).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = (today - timedelta(days=1)).timestamp()
+    expires, cached = _cache.get("news", (0, []))
+    # Keep yesterday's items when the publisher rotates a busy feed.
+    items = {item["link"]: item for item in cached if item["time"] >= start}
+    if expires > now and items:
+        return list(items.values())
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
-        groups = list(pool.map(_feed, SOURCES))
-    result = [item for group in groups for item in group]
+        for group in pool.map(_feed, SOURCES):
+            for item in group:
+                if start <= item["time"] <= now:
+                    items[item["link"]] = item
+    result = sorted(items.values(), key=lambda item: item["time"], reverse=True)
     if not result:
         raise HTTPException(502, "Chưa tải được tin mới.")
     _cache["news"] = (now + _TTL, result)

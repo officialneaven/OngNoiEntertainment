@@ -1,10 +1,10 @@
 import { $, all, button, icon, stored, store, api, folder, el, retry, selected, collapse, staticSite, skeletonRows, skeletonLines } from './ui.js'
 import { marks, syncMarks } from './reader.js'
-import { savedVideos, syncVideo, remember, unfinished, startTime, timeLabel, rail } from './recent.js'
+import { savedVideos, syncVideo, remember, startTime, timeLabel, videoRail } from './recent.js'
 import { setupSearch } from './search.js'
 import { showBooks, resumeBook } from './books.js'
 import { initXiangqi, showXiangqi } from './xiangqi.js'
-import { initHub, showHub, hubWatching } from './hub.js'
+import { initHub, showHub } from './hub.js'
 import { initFootball, showFootball } from './football.js'
 
 all('[data-icon]').forEach((node) => node.replaceWith(icon(node.dataset.icon)))
@@ -424,22 +424,9 @@ function openResult(file) {
     if (position >= 0) choose(index, true, position)
   }
 }
-function refreshWatching() {
-  const cards = Object.values(savedVideos)
-    .filter(unfinished)
-    .sort((a, b) => b.updated - a.updated)
-    .slice(0, 3)
-    .map((file) => {
-      const image = file.source === 'youtube' ? art(file) : el('span', 'mini-book', icon('monitor-play'))
-      return {
-        title: file.name,
-        art: image,
-        meta: timeLabel(file.seconds) + ' / ' + timeLabel(file.duration),
-        ratio: file.seconds / file.duration,
-        action: () => openResult(file),
-      }
-    })
-  rail('#watching', 'Tiếp tục xem', cards)
+function refreshWatching(id = '#watching') {
+  videoRail(id, openResult, (file) =>
+    file.source === 'youtube' ? art(file) : el('span', 'mini-book', icon('monitor-play')))
 }
 function renderPlaylists() {
   $('#count').textContent = lists.length
@@ -486,7 +473,7 @@ async function loadVideo() {
     choose(index, false, Math.max(0, lists[index].items.findIndex((item) => item.id === lastVideo?.id)))
     await Promise.all([syncVideo(), syncMarks()])
     refreshWatching()
-    if (!$('#hub').hidden) hubWatching(openResult)
+    if (!$('#hub').hidden) refreshWatching('#watching-hub')
     subscribeEvents()
   } catch (e) {
     retry($('#playlists'), e, loadVideo)
@@ -624,7 +611,7 @@ function switchTab(view) {
   }
   if (view === 'hub') {
     showHub()
-    hubWatching(openResult)
+    refreshWatching('#watching-hub')
   } else if (view === 'football') {
     showFootball()
   } else if (view === 'xiangqi') {
@@ -637,7 +624,7 @@ function switchTab(view) {
   } else {
     movePlayer(stage)
     refreshWatching()
-    syncVideo().then(refreshWatching)
+    syncVideo().then(() => refreshWatching())
   }
   collapse()
 }
@@ -654,7 +641,7 @@ window.addEventListener('sync-data', ({ detail }) => {
   if (detail.includes('watching')) {
     Object.assign(savedVideos, stored('watching', {}))
     refreshWatching()
-    if (!$('#hub').hidden) hubWatching(openResult)
+    if (!$('#hub').hidden) refreshWatching('#watching-hub')
   }
 })
 

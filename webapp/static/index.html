@@ -65,7 +65,24 @@
           <div id="hub-shortcuts" class="hub-shortcuts" aria-label="Lối tắt"></div>
           <section class="panel hub-card news-panel">
             <div class="hub-card-head">
-              <h2><i data-icon="newspaper"></i>Tin mới</h2>
+              <h2><i data-icon="newspaper"></i>Tin tức</h2>
+              <div class="select-field">
+                <select id="news-source" aria-label="Nguồn báo">
+                  <option value="">Tất cả báo</option>
+                  <option>Dân trí</option>
+                  <option>VnExpress</option>
+                  <option value="Quân đội nhân dân">QĐND</option>
+                </select>
+                <i data-icon="chevron-down"></i>
+              </div>
+              <div class="select-field">
+                <select id="news-day" aria-label="Ngày đăng tin">
+                  <option value="">Cả hai ngày</option>
+                  <option value="0">Hôm nay</option>
+                  <option value="1">Hôm qua</option>
+                </select>
+                <i data-icon="chevron-down"></i>
+              </div>
               <button id="hub-news-refresh" class="square" aria-label="Tải lại tin" title="Tải lại tin">
                 <i data-icon="refresh-cw"></i>
               </button>
@@ -73,6 +90,7 @@
             <div id="news-tabs"></div>
             <p id="news-status" class="meta" role="status" hidden></p>
             <div id="hub-news" class="hub-news card-grid"></div>
+            <button id="news-more" class="outline" hidden>Xem thêm tin</button>
           </section>
         </section>
         <aside class="hub-side">

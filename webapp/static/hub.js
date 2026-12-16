@@ -1,5 +1,4 @@
-import { $, el, icon, api, staticSite, stored, store, tabList, skeletonLines, skeletonCards } from './ui.js'
-import { savedVideos, unfinished, timeLabel, rail } from './recent.js'
+import { $, el, icon, staticSite, stored, store, tabList, skeletonLines, skeletonCards } from './ui.js'
 import { manutd } from './football.js'
 
 const NHATRANG = { lat: 12.2388, lon: 109.1967 }
@@ -23,14 +22,6 @@ function weatherIcon(code) {
   if ([95, 96, 99].includes(code)) return 'weather-storm'
   return 'weather-cloud'
 }
-const NEWS_FEEDS = [
-  ['Thời sự', 'https://vnexpress.net/rss/thoi-su.rss'],
-  ['Kinh doanh', 'https://vnexpress.net/rss/kinh-doanh.rss'],
-  ['Giải trí', 'https://vnexpress.net/rss/giai-tri.rss'],
-  ['Thể thao', 'https://vnexpress.net/rss/the-thao.rss'],
-  ['Sức khỏe', 'https://vnexpress.net/rss/suc-khoe.rss'],
-  ['Đời sống', 'https://vnexpress.net/rss/doi-song.rss'],
-]
 const WORDS = [
   'welcome', 'family', 'morning', 'garden', 'happy', 'peaceful', 'health', 'friend', 'children', 'weather',
   'kitchen', 'market', 'window', 'village', 'memory', 'kindness', 'music', 'letter', 'season', 'travel',
@@ -48,13 +39,6 @@ let newsTimer = 0
 
 const aqiLabel = (value) => (value <= 50 ? 'Tốt' : value <= 100 ? 'Trung bình' : value <= 150 ? 'Kém' : 'Xấu')
 const aqiLevel = (value) => (value <= 50 ? 'good' : value <= 100 ? 'moderate' : value <= 150 ? 'bad' : 'poor')
-const timeAgo = (seconds) => {
-  if (!seconds) return ''
-  const diff = Math.max(0, Date.now() / 1000 - seconds)
-  if (diff < 3600) return Math.max(1, Math.round(diff / 60)) + ' phút trước'
-  if (diff < 86400) return Math.round(diff / 3600) + ' giờ trước'
-  return Math.round(diff / 86400) + ' ngày trước'
-}
 const dayNumber = () => Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000)
 
 function renderShortcuts() {
@@ -67,31 +51,6 @@ function renderShortcuts() {
       return link
     }),
   )
-}
-
-export function hubWatching(openResult) {
-  const cards = Object.values(savedVideos)
-    .filter(unfinished)
-    .sort((a, b) => b.updated - a.updated)
-    .slice(0, 4)
-    .map((file) => {
-      const image = el('img')
-      image.alt = ''
-      image.loading = 'lazy'
-      image.src = file.source === 'youtube' ? 'https://i.ytimg.com/vi/' + file.id + '/mqdefault.jpg' : '/static/hanoi.webp'
-      image.onerror = () => {
-        image.onerror = null
-        image.src = '/static/hanoi.webp'
-      }
-      return {
-        title: file.name,
-        art: image,
-        meta: timeLabel(file.seconds) + ' / ' + timeLabel(file.duration),
-        ratio: file.seconds / file.duration,
-        action: () => openResult(file),
-      }
-    })
-  rail('#watching-hub', 'Tiếp tục xem', cards)
 }
 
 async function loadWeather() {
@@ -225,14 +184,20 @@ async function loadFootball() {
   }
 }
 
-const categories = ['Mới nhất', ...NEWS_FEEDS.map(([name]) => name)]
+const categories = ['Mới nhất', 'Thời sự', 'Quốc phòng', 'Kinh doanh', 'Giải trí', 'Thể thao', 'Sức khỏe', 'Đời sống']
+const pageSize = 24
+let visible = pageSize
+const newsDay = (seconds) => Math.floor((seconds + 7 * 3600) / 86400)
+const newsClock = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })
+const source = $('#news-source')
+const day = $('#news-day')
 const lastCategory = stored('news-tab', '')
 let category = categories.includes(lastCategory) ? lastCategory : categories[0]
 let articles = []
 let loadingNews = false
 let newsFailed = false
 
-function newsCard(item) {
+function newsCard(item, today) {
   const cover = el('span', 'news-cover', icon('newspaper'))
   const link = el('a', 'hub-news-item content-card', cover)
   link.title = item.title
@@ -247,52 +212,43 @@ function newsCard(item) {
     image.src = item.image
     cover.append(image)
   }
-  const info = [category === categories[0] ? item.category : item.source, timeAgo(item.time)]
-  link.append(el('span', 'hub-news-copy', el('strong', '', item.title), el('small', '', info.filter(Boolean).join(' · '))))
+  const stamp = newsClock.format(item.time * 1000)
+  const when = newsDay(item.time) === today ? stamp : 'Hôm qua ' + stamp
+  const paper = item.source === 'Quân đội nhân dân' ? 'QĐND' : item.source
+  link.append(el('span', 'hub-news-copy', el('strong', '', item.title), el('small', '', paper + ' · ' + when)))
   return link
+}
+
+function resetNews() {
+  visible = pageSize
+  renderNews()
 }
 
 function renderNews() {
   const box = $('#hub-news')
   const status = $('#news-status')
-  const items = category === categories[0]
-    ? [...new Map(articles.map((item) => [item.link, item])).values()].slice(0, 8)
-    : articles.filter((item) => item.category === category)
+  const more = $('#news-more')
+  const today = newsDay(Date.now() / 1000)
+  const items = articles.filter((item) => {
+    const age = today - newsDay(item.time)
+    return age >= 0 && age <= 1 && (!day.value || age === Number(day.value)) &&
+      (!source.value || source.value === item.source) &&
+      (category === categories[0] || item.category === category)
+  })
   status.hidden = true
+  more.hidden = items.length <= visible
+  more.textContent = 'Xem thêm tin (' + Math.max(0, items.length - visible) + ')'
   if (!items.length && loadingNews) {
-    box.replaceChildren(skeletonCards(category === categories[0] ? 8 : 4))
+    box.replaceChildren(skeletonCards(8))
     return
   }
-  box.replaceChildren(...items.map(newsCard))
+  box.replaceChildren(...items.slice(0, visible).map((item) => newsCard(item, today)))
   if (newsFailed || !items.length) {
     status.hidden = false
-    status.textContent = items.length
-      ? 'Chưa thể làm mới. Ông vẫn có thể đọc các tin đã tải.'
-      : 'Chưa có tin cho mục này. Ông thử tải lại hoặc chọn mục khác nhé.'
+    status.textContent = newsFailed
+      ? (items.length ? 'Chưa thể làm mới. Ông vẫn có thể đọc các tin đã tải.' : 'Chưa tải được tin. Ông thử tải lại nhé.')
+      : 'Chưa có tin cho mục này. Ông thử chọn ngày hoặc chuyên mục khác nhé.'
   }
-}
-
-async function fetchNews() {
-  if (!staticSite) {
-    const items = await api('hub/news', { signal: AbortSignal.timeout(12000) }).catch(() => [])
-    if (Array.isArray(items) && items.length) return items
-  }
-  const feeds = await Promise.all(
-    NEWS_FEEDS.map(([category, url]) =>
-      fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(10000) })
-        .then((r) => r.json())
-        .then((data) => (data.items || []).slice(0, 4).map((entry) => ({
-          title: entry.title,
-          link: entry.link,
-          source: 'VnExpress',
-          category,
-          image: entry.thumbnail || '',
-          time: entry.pubDate ? new Date(entry.pubDate.replace(' ', 'T') + '+07:00').getTime() / 1000 : 0,
-        })))
-        .catch(() => []),
-    ),
-  )
-  return feeds.flat()
 }
 
 async function loadNews() {
@@ -303,9 +259,11 @@ async function loadNews() {
   $('#hub-news').setAttribute('aria-busy', 'true')
   if (!articles.length) renderNews()
   try {
-    const items = (await fetchNews()).filter((item) => item.title && /^https?:\/\//.test(item.link))
+    const response = await fetch(staticSite ? '/api/news' : '/api/hub/news', { signal: AbortSignal.timeout(12000) })
+    if (!response.ok) throw Error('Không tải được tin')
+    const items = (await response.json()).filter((item) => item.title && /^https?:\/\//.test(item.link))
     newsFailed = !items.length
-    if (items.length) articles = items.sort((a, b) => b.time - a.time)
+    if (items.length) articles = items
   } catch {
     newsFailed = true
   } finally {
@@ -329,12 +287,29 @@ export function showHub() {
 }
 
 export function initHub() {
-  $('#news-tabs').replaceWith(tabList($('#hub-news'), 'Chuyên mục tin tức',
+  const tabs = tabList($('#hub-news'), 'Chuyên mục tin tức',
     categories.map((name) => [name, name]), category, (name) => {
       category = name
       store('news-tab', name)
-      renderNews()
-    }))
+      if (!compatible()) source.value = ''
+      resetNews()
+    })
+  $('#news-tabs').replaceWith(tabs)
+  function compatible() {
+    return !source.value || category === categories[0] ||
+      (category === 'Quốc phòng') === (source.value === 'Quân đội nhân dân')
+  }
+  source.onchange = () => {
+    if (!compatible()) tabs.firstChild.click()
+    else resetNews()
+  }
+  day.onchange = resetNews
+  $('#news-more').onclick = () => {
+    const firstNew = visible
+    visible += pageSize
+    renderNews()
+    $('#hub-news').children[firstNew]?.focus({ preventScroll: true })
+  }
   $('#hub-news-refresh').onclick = () => loadNews()
   $('#hub-weather-refresh').onclick = () => loadWeather()
   // Refresh news, weather and football every 10 minutes while the hub is open.

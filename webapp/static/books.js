@@ -77,7 +77,7 @@ function recentBooks() {
       return { title: bookName(file), meta: mark.position, art: cover, ratio, action: () => resumeBook(file) }
     })
     .filter((item) => item.ratio < 1)
-  rail('#reading', 'Tiếp tục đọc', books)
+  rail('#reading', 'Tiếp tục đọc', books.slice(0, 16))
 }
 function entry(file) {
   const card = el('div', file.isFolder ? 'entry panel' : 'entry content-card')

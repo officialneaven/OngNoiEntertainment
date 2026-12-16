@@ -84,7 +84,7 @@ async def family_only(request: Request, call_next):
         "default-src 'self'; script-src 'self' https://www.youtube.com; "
         "img-src 'self' data: https:; "
         "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com "
-        "https://site.api.espn.com https://sports.core.api.espn.com https://en.wikipedia.org https://open.er-api.com https://api.dictionaryapi.dev https://api.rss2json.com; "
+        "https://site.api.espn.com https://sports.core.api.espn.com https://en.wikipedia.org https://open.er-api.com https://api.dictionaryapi.dev; "
         "frame-src https://www.youtube.com https://drive.google.com; "
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )

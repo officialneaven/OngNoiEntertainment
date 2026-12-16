@@ -48,6 +48,19 @@ export function remember(file, seconds, duration, end = false) {
     })
     .catch(() => {})
 }
+export function videoRail(id, openResult, artwork) {
+  const cards = Object.values(savedVideos)
+    .filter(unfinished)
+    .sort((a, b) => b.updated - a.updated)
+    .map((file) => ({
+      title: file.name,
+      art: artwork(file),
+      meta: timeLabel(file.seconds) + ' / ' + timeLabel(file.duration),
+      ratio: file.seconds / file.duration,
+      action: () => openResult(file),
+    }))
+  rail(id, 'Tiếp tục xem', cards)
+}
 export function rail(id, title, items) {
   const section = $(id)
   section.hidden = !items.length
@@ -64,7 +77,7 @@ export function rail(id, title, items) {
   right.ariaLabel = 'Xem mục sau'
   const arrows = el('div', 'rail-buttons', left, right)
   head.append(arrows)
-  for (const item of items.slice(0, 16)) {
+  for (const item of items) {
     const progress = el('progress')
     progress.max = 1
     progress.value = item.ratio
