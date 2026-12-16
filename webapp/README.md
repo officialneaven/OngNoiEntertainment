@@ -34,3 +34,14 @@ Nguồn thiết kế ở `tokens.json`, bố cục ở `layout.css`. Giao diện
 Chạy `python -m unittest discover -v` để kiểm tra ngoại tuyến. Chạy `python smoke.py` với Playwright và Chromium đã cài để đọc thử nguồn thật tại cổng 8010. Dấu đọc thử được lưu trong thư mục tạm.
 
 [Báo cáo kiểm tra](docs/round02.md) · [Luồng sử dụng và dữ liệu](docs/plan/BAData/flows.drawio)
+
+## Khám phá, bóng đá, xoá video và đồng bộ real-time
+
+- **Khám phá** (tab đầu tiên) gom thời tiết Nha Trang, tin mới từ VnExpress, Thanh Niên, Dân Trí, tỷ giá USD, từ tiếng Anh mỗi ngày, lối tắt và hàng **Tiếp tục xem**. Trang tĩnh trên Vercel cũng tải được các mục này.
+- **Bóng đá** xem kết quả, lịch thi đấu, bảng xếp hạng Ngoại hạng Anh, đội hình và thống kê trận đấu của Manchester United. Dữ liệu lấy từ ESPN công khai, cùng nguồn mà thư viện EasySoccerData dùng.
+- **Xoá video**: trong tab **Xem video**, bấm nút thùng rác cạnh một bài để bỏ bài đó khỏi danh sách phát trên YouTube. Cần tài khoản có quyền ghi YouTube (`token.json`) và máy chủ chạy cục bộ; bản tĩnh không có nút này.
+- **Tự đồng bộ**: khi chạy `run.bat` hoặc `router.py`, máy chủ đặt `ONG_YOUTUBE_WATCH=1`, đọc lại danh sách phát YouTube mỗi 60 giây và đẩy thay đổi tới mọi trình duyệt đang mở qua `/api/events` (Server-Sent Events). Có thể bấm **Đồng bộ ngay** bằng `POST /api/playlists/refresh`.
+- **Xem từ xa trên 5G**: chạy `python router.py` (cần `cloudflared` trong PATH). Script mở máy chủ dev ở cổng 8010 và đường hầm Cloudflare, in địa chỉ `https://...trycloudflare.com` cùng mật khẩu đăng nhập (tài khoản `ong`). Bản production: https://webappongnoi.vercel.app/
+- **Giao diện**: các khoảng đệm dùng chung token trong `tokens.json` (`--pad-bar`, `--pad-head`, `--pad-surface`, `--pad-item`, `--gap-surface`), áp dụng cho thanh đầu trang, sidebar, thẻ, hộp thoại và các trang mới.
+
+Sau khi sửa giao diện, chạy `npm ci`, `npm run build`, `npm run check`. Kiểm tra Python: `python -m unittest discover -v`.

@@ -77,7 +77,7 @@ for (const [face, weights] of Object.entries({ 'be-vietnam-pro': [400, 600, 700]
 }
 out('static/fonts.css', fonts)
 const icons =
-  'settings list-music circle-play book-open moon sun minus plus skip-back skip-forward audio-lines music-2 external-link library pin folder-open folder chevron-right chevron-down chevron-left search arrow-left bookmark bookmark-check book-marked book-plus check x refresh-cw image type link-2 cloud-alert list-video monitor-play play pause chess-pawn puzzle menu files download'.split(
+  'settings list-music circle-play book-open moon sun minus plus skip-back skip-forward audio-lines music-2 external-link library pin folder-open folder chevron-right chevron-down chevron-left search arrow-left bookmark bookmark-check book-marked book-plus check x refresh-cw image type link-2 cloud-alert list-video monitor-play play pause chess-pawn puzzle menu files download sparkles trophy trash-2 newspaper cloud-sun dollar-sign users message-circle mail globe tv volume-2'.split(
     ' ',
   )
 copyFileSync('node_modules/lucide-static/LICENSE', 'static/icons-license.txt')

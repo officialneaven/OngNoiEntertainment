@@ -20,6 +20,9 @@ from pydantic import BaseModel, Field
 from filelock import FileLock
 
 import catalog
+import events
+import hub
+import youtube_sync
 from chapters import chapters
 from reader import forget_book, read_page
 
@@ -44,6 +47,8 @@ lan_password = os.getenv("ONG_LAN_PASSWORD")
 async def family_only(request: Request, call_next):
     host = request.url.hostname
     local = host in ("127.0.0.1", "localhost", "::1", "testserver")
+    if not local and os.getenv("ONG_TRUST_TUNNEL") == "1" and host:
+        local = True
     if not local:
         try:
             allowed = ipaddress.ip_address(host).is_private
@@ -67,7 +72,10 @@ async def family_only(request: Request, call_next):
     response.headers["Cache-Control"] = "private, no-cache" if request.url.path.startswith("/static") else "no-store"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' https://www.youtube.com; "
-        "img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube.com https://drive.google.com; "
+        "img-src 'self' data: https:; "
+        "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com "
+        "https://site.api.espn.com https://open.er-api.com https://api.dictionaryapi.dev https://api.rss2json.com; "
+        "frame-src https://www.youtube.com https://drive.google.com; "
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
     return response
@@ -491,3 +499,54 @@ def save_video(body: Watch):
             raise HTTPException(400, "Chọn phim hoặc nhạc.")
         body.name = meta["name"]
     return update("watching", body.source + "_" + body.id, {**body.model_dump(), "updated":time.time()})
+
+
+@app.get("/api/hub/news")
+def hub_news():
+    return hub.news()
+
+
+@app.post("/api/playlists/refresh")
+def refresh_playlists_now():
+    try:
+        changed = youtube_sync.sync()
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "Chưa đồng bộ được với YouTube. Hãy thử lại.") from None
+    if changed:
+        events.publish("playlists", {"changed": True, "at": time.time()})
+    return {"changed": changed}
+
+
+@app.delete("/api/playlists/{playlist_id}/items/{video_id}")
+def remove_playlist_item(playlist_id: str, video_id: str):
+    lists = youtube_sync.delete_video(playlist_id, video_id)
+    events.publish("playlists", {"changed": True, "at": time.time()})
+    return {"playlists": lists}
+
+
+@app.get("/api/events")
+def event_stream(request: Request):
+    """Server-Sent Events: playlist changes push to every open browser."""
+    queue = events.subscribe()
+    from fastapi.responses import StreamingResponse
+    return StreamingResponse(
+        events.stream(queue),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+def watch_youtube():
+    while True:
+        time.sleep(60)
+        try:
+            if youtube_sync.sync():
+                events.publish("playlists", {"changed": True, "at": time.time()})
+        except Exception:
+            pass
+
+
+if os.getenv("ONG_YOUTUBE_WATCH") == "1":
+    Thread(target=watch_youtube, daemon=True).start()

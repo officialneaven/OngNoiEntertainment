@@ -18,6 +18,7 @@ if __name__ == "__main__":
     for host in sorted(addresses):
         print(f"Mo tren thiet bi cung mang: http://{host}:8012")
     os.environ["ONG_LAN_PASSWORD"] = secrets.token_hex(6)
+    os.environ["ONG_YOUTUBE_WATCH"] = "1"
     print("Tai khoan: ong")
     print("Mat khau tam thoi:", os.environ["ONG_LAN_PASSWORD"])
     print("Chi dung Wi-Fi gia dinh tin cay. Dung bang Ctrl+C.")

@@ -143,6 +143,12 @@
   --reading-narrow: 100%;
   --screen-wide: 100rem;
   --video-card-width: min(100%,clamp(20rem,24%,25rem));
+  --pad-bar: var(--space-3);
+  --pad-surface: var(--space-4);
+  --pad-head: var(--space-3) var(--space-4);
+  --pad-item: var(--space-2) var(--space-3);
+  --gap-surface: var(--space-3);
+  --hub-tile: clamp(6rem, 9dvw, 8rem);
 }
 [data-theme="dark"] {
   --color-bg: #121c19;

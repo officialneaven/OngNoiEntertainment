@@ -4,6 +4,8 @@ import { savedVideos, syncVideo, remember, unfinished, startTime, timeLabel, rai
 import { setupSearch } from './search.js'
 import { showBooks, resumeBook } from './books.js'
 import { initXiangqi, showXiangqi } from './xiangqi.js'
+import { initHub, showHub, hubWatching } from './hub.js'
+import { initFootball, showFootball } from './football.js'
 
 all('[data-icon]').forEach((node) => node.replaceWith(icon(node.dataset.icon)))
 const root = document.documentElement
@@ -355,6 +357,20 @@ document.addEventListener('pointerdown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') $('#audio-menu').hidden = true
 })
+async function removeTrack(i) {
+  const item = current?.items[i]
+  if (!item) return
+  const sure = confirm(
+    'Xoá "' + item.title + '" khỏi danh sách phát "' + current.name + '"?\nVideo vẫn còn trên YouTube, chỉ bỏ khỏi danh sách này.',
+  )
+  if (!sure) return
+  try {
+    await api('playlists/' + encodeURIComponent(current.id) + '/items/' + encodeURIComponent(item.id), { method: 'DELETE' })
+    await reloadLists()
+  } catch (e) {
+    errorNotice(e.message)
+  }
+}
 function choose(index, auto = false, position = 0) {
   stop()
   current = lists[index]
@@ -364,9 +380,17 @@ function choose(index, auto = false, position = 0) {
     node.lastChild.toggleAttribute('hidden', n !== index)
   })
   $('#tracks').replaceChildren(
-    ...current.items.map((item, i) =>
-      button('', () => play(i), art(item), el('span', 'track-title', item.title), icon('circle-play')),
-    ),
+    ...current.items.map((item, i) => {
+      const row = el('div', 'track-row')
+      row.append(button('track-play', () => play(i), art(item), el('span', 'track-title', item.title), icon('circle-play')))
+      if (!staticSite) {
+        const remove = button('square track-remove', () => removeTrack(i), icon('trash-2'))
+        remove.setAttribute('aria-label', 'Xoá ' + item.title + ' khỏi danh sách phát')
+        remove.title = 'Xoá khỏi danh sách phát'
+        row.append(remove)
+      }
+      return row
+    }),
   )
   updateTitle(position)
   collapse()
@@ -410,31 +434,52 @@ function refreshWatching() {
     })
   rail('#watching', 'Tiếp tục xem', cards)
 }
+function renderPlaylists() {
+  $('#count').textContent = lists.length
+  $('#playlists').replaceChildren(
+    ...lists.map((list, i) => {
+      const cover = el('span', 'cover')
+      const tile = list.cover ?? 0
+      cover.style.setProperty('--x', (tile % 3) * 50 + '%')
+      cover.style.setProperty('--y', Math.floor(tile / 3) * 50 + '%')
+      return button(
+        '',
+        () => choose(i, true),
+        cover,
+        el('span', 'label', list.name, el('small', '', list.items.length + ' video')),
+        icon('audio-lines'),
+      )
+    }),
+  )
+}
+async function reloadLists() {
+  lists = await api('playlists')
+  renderPlaylists()
+  if (!lists.length) return
+  const id = current?.id
+  const index = Math.max(0, lists.findIndex((list) => list.id === id))
+  choose(index, false, Math.min(track, Math.max(0, lists[index].items.length - 1)))
+}
+let eventsSource = null
+function subscribeEvents() {
+  if (staticSite || eventsSource || !window.EventSource) return
+  eventsSource = new EventSource('/api/events')
+  eventsSource.addEventListener('playlists', () => {
+    reloadLists().catch(() => {})
+  })
+}
 async function loadVideo() {
   try {
     lists = await api('playlists')
-    $('#count').textContent = lists.length
-    $('#playlists').replaceChildren(
-      ...lists.map((list, i) => {
-        const cover = el('span', 'cover')
-        const tile = list.cover ?? 0
-        cover.style.setProperty('--x', (tile % 3) * 50 + '%')
-        cover.style.setProperty('--y', Math.floor(tile / 3) * 50 + '%')
-        return button(
-          '',
-          () => choose(i, true),
-          cover,
-          el('span', 'label', list.name, el('small', '', list.items.length + ' video')),
-          icon('audio-lines'),
-        )
-      }),
-    )
+    renderPlaylists()
     $('#video-main').hidden = false
     const lastVideo = stored('last-video', null)
     const index = Math.max(0, lists.findIndex((list) => list.id === lastVideo?.playlist))
     choose(index, false, Math.max(0, lists[index].items.findIndex((item) => item.id === lastVideo?.id)))
     await Promise.all([syncVideo(), syncMarks()])
     refreshWatching()
+    if (!$('#hub').hidden) hubWatching(openResult)
+    subscribeEvents()
   } catch (e) {
     retry($('#playlists'), e, loadVideo)
   }
@@ -546,18 +591,30 @@ modal.onclose = () => {
 }
 function switchTab(view) {
   store('active-tab', view)
-  const books = view === 'books'
-  const xiangqi = view === 'xiangqi'
-  $('#video-tab').setAttribute('aria-pressed', view === 'video')
-  $('#book-tab').setAttribute('aria-pressed', books)
-  $('#xiangqi-tab').setAttribute('aria-pressed', xiangqi)
-  $('#videos').hidden = books || xiangqi
-  $('#books').hidden = !books
-  $('#xiangqi').hidden = !xiangqi
-  if (xiangqi) {
+  const tabs = {
+    hub: $('#hub-tab'),
+    video: $('#video-tab'),
+    books: $('#book-tab'),
+    xiangqi: $('#xiangqi-tab'),
+    football: $('#football-tab'),
+  }
+  for (const [name, node] of Object.entries(tabs)) node.setAttribute('aria-pressed', String(view === name))
+  $('#hub').hidden = view !== 'hub'
+  $('#videos').hidden = view !== 'video'
+  $('#books').hidden = view !== 'books'
+  $('#xiangqi').hidden = view !== 'xiangqi'
+  $('#football').hidden = view !== 'football'
+  if (view === 'hub') {
+    $('#audio-player').hidden = true
+    showHub()
+    hubWatching(openResult)
+  } else if (view === 'football') {
+    $('#audio-player').hidden = true
+    showFootball()
+  } else if (view === 'xiangqi') {
     $('#audio-player').hidden = true
     showXiangqi()
-  } else if (books) {
+  } else if (view === 'books') {
     if (player && current) movePlayer($('#audio-video'))
     else if (current) poster()
     showBooks()
@@ -570,14 +627,20 @@ function switchTab(view) {
   }
   collapse()
 }
+$('#hub-tab').onclick = () => switchTab('hub')
 $('#book-tab').onclick = () => switchTab('books')
 $('#video-tab').onclick = () => switchTab('video')
 $('#xiangqi-tab').onclick = () => switchTab('xiangqi')
+$('#football-tab').onclick = () => switchTab('football')
+$('#hub-football-open').onclick = () => switchTab('football')
+initHub()
+initFootball()
 initXiangqi()
 window.addEventListener('sync-data', ({ detail }) => {
   if (detail.includes('watching')) {
     Object.assign(savedVideos, stored('watching', {}))
     refreshWatching()
+    if (!$('#hub').hidden) hubWatching(openResult)
   }
 })
 
@@ -602,8 +665,9 @@ if (staticSite) {
   $('#drive').hidden = $('#use-backup').closest('label').hidden = $('#book-cache').hidden = true
 }
 setupSearch(openResult, staticSite ? hostedSearch : undefined)
-const tab = location.hash === '#doc-sach' ? 'books' : stored('active-tab', 'video')
-if (tab === 'books' || tab === 'xiangqi') switchTab(tab)
+const requested = location.hash === '#doc-sach' ? 'books' : stored('active-tab', 'hub')
+const tab = ['hub', 'video', 'books', 'xiangqi', 'football'].includes(requested) ? requested : 'hub'
+switchTab(tab)
 loadVideo().then(() => {
   if (!$('#books').hidden) restoreReader()
 })

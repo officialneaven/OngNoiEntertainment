@@ -15,9 +15,11 @@
       <div class="shell bar">
         <div class="brand"><img src="/static/mark.svg" alt="" />Góc của Ông</div>
         <nav aria-label="Chức năng chính">
-          <button id="video-tab" aria-pressed="true"><i data-icon="circle-play"></i>Xem video</button>
+          <button id="hub-tab" aria-pressed="true"><i data-icon="sparkles"></i>Khám phá</button>
+          <button id="video-tab" aria-pressed="false"><i data-icon="circle-play"></i>Xem video</button>
           <button id="book-tab" aria-pressed="false"><i data-icon="book-open"></i>Đọc sách</button>
           <button id="xiangqi-tab" aria-pressed="false"><i data-icon="chess-pawn"></i>Cờ tướng</button>
+          <button id="football-tab" aria-pressed="false"><i data-icon="trophy"></i>Bóng đá</button>
         </nav>
         <form id="search" role="search" autocomplete="off">
           <i data-icon="search"></i>
@@ -50,7 +52,58 @@
       </div>
     </header>
     <main class="shell" id="home">
-      <div id="videos" class="workspace">
+      <div id="hub" class="workspace hub-workspace">
+        <section id="hub-main">
+          <section id="hub-intro" class="panel hub-intro">
+            <div>
+              <p id="hub-date" class="meta"></p>
+              <h1>Chào ông, hôm nay xem gì?</h1>
+            </div>
+          </section>
+          <div id="watching-hub" class="resume" hidden></div>
+          <div id="hub-shortcuts" class="hub-shortcuts" aria-label="Lối tắt"></div>
+          <section class="panel hub-card">
+            <div class="hub-card-head">
+              <h2><i data-icon="newspaper"></i>Tin mới</h2>
+              <button id="hub-news-refresh" class="square" aria-label="Tải lại tin" title="Tải lại tin">
+                <i data-icon="refresh-cw"></i>
+              </button>
+            </div>
+            <div id="hub-news" class="hub-news" aria-live="polite">Đang tải…</div>
+          </section>
+        </section>
+        <aside class="hub-side">
+          <section class="panel hub-card">
+            <div class="hub-card-head">
+              <h2><i data-icon="cloud-sun"></i>Nha Trang</h2>
+              <span id="hub-aqi" class="badge" hidden></span>
+              <button id="hub-weather-refresh" class="square" aria-label="Tải lại thời tiết" title="Tải lại thời tiết">
+                <i data-icon="refresh-cw"></i>
+              </button>
+            </div>
+            <div id="hub-weather" class="hub-weather">Đang tải…</div>
+          </section>
+          <section class="panel hub-card">
+            <div class="hub-card-head">
+              <h2><i data-icon="trophy"></i>Manchester United</h2>
+              <button id="hub-football-open" class="hub-link">Xem tất cả</button>
+            </div>
+            <div id="hub-football">Đang tải…</div>
+          </section>
+          <section class="panel hub-card">
+            <div class="hub-card-head"><h2><i data-icon="dollar-sign"></i>Tỷ giá</h2></div>
+            <div id="hub-market">Đang tải…</div>
+          </section>
+          <section class="panel hub-card">
+            <div class="hub-card-head"><h2><i data-icon="book-open"></i>Mỗi ngày một từ</h2></div>
+            <div id="hub-word">Đang tải…</div>
+          </section>
+        </aside>
+      </div>
+      <div id="football" class="workspace" hidden>
+        <section id="football-body"></section>
+      </div>
+      <div id="videos" class="workspace" hidden>
         <section id="watching" class="resume" hidden></section>
         <aside id="video-sidebar">
           <div class="panel sidebar">
@@ -288,6 +341,13 @@
         <p id="book-cache-note">Xóa cache riêng từng sách khi cần tải và xử lý lại.</p>
         <div id="book-cache-list" aria-live="polite"></div>
       </section>
+    </dialog>
+    <dialog id="match-dialog" aria-labelledby="match-title">
+      <div class="dialog-head">
+        <h2 id="match-title">Chi tiết trận đấu</h2>
+        <button class="square" id="match-close" aria-label="Đóng"><i data-icon="x"></i></button>
+      </div>
+      <div id="match-body"></div>
     </dialog>
     <dialog id="backup">
       <div class="dialog-head">
