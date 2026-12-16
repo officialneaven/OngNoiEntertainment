@@ -29,7 +29,11 @@ Xem [cài đặt](../README.md) khi chuyển máy. Sao lưu riêng `sources.json
 
 Trình phát nhận playlist thật của YouTube. Tiêu đề, thứ tự bài và ảnh trong giao diện lấy từ `playlists.json`. Khi danh sách thay đổi, chạy `python refresh_playlists.py` rồi khởi động lại ứng dụng. Lệnh này đọc các playlist đã cấu hình, không ghi lên YouTube.
 
-Nguồn thiết kế ở `tokens.json`, bố cục ở `layout.css`. Giao diện đã dựng sẵn và có phông chữ cục bộ. Khi chỉnh sửa, chạy `npm ci`, `npm run build`, `npm run check`. Tệp CSS trong static do build tạo. Biến và chế độ sáng/tối có trong `tokens.manifest.json`. Tranh gốc ở art, biểu tượng Lucide và phông Be Vietnam Pro, Lora kèm giấy phép trong static.
+Nguồn thiết kế ở `tokens.json`. Bố cục nằm trong `layout.css` và `static/xiangqi.css`. Quy tắc cỡ chữ tập trung ở `typography.css`. Giao diện đã dựng sẵn và có phông chữ cục bộ Google Sans, biểu tượng SVG Lucide. Khi chỉnh sửa, chạy `npm ci`, `npm run build`, `npm run check`. Build tạo `static/style.css`, `static/tokens.css` và `static/fonts.css`. Biến giao diện (chỉ nền sáng) có trong `tokens.manifest.json`. Tranh gốc ở art, biểu tượng SVG và phông chữ kèm giấy phép trong static.
+
+Giao diện dùng năm cấp chữ, từ lớn đến nhỏ gồm `font-title`, `font-section`, `font-subheading`, `font-copy` và `font-timing`. Nút A−/A+ đổi tỷ lệ chung. Trình đọc có mức thu phóng riêng cho nội dung sách. Khi màn hình hẹp, đổi bố cục và giữ nguyên cấp chữ.
+
+Mỗi khai báo padding và bo góc dùng một biến trong `tokens.json`. Dùng `--gap-surface` bên trong panel và `--grid-gap` giữa các panel. Build kiểm tra các quy tắc về cỡ chữ, padding, bo góc và chặn kích thước pixel cố định.
 
 Chạy `python -m unittest discover -v` để kiểm tra ngoại tuyến. Chạy `python smoke.py` với Playwright và Chromium đã cài để đọc thử nguồn thật tại cổng 8010. Dấu đọc thử được lưu trong thư mục tạm.
 
@@ -41,7 +45,7 @@ Chạy `python -m unittest discover -v` để kiểm tra ngoại tuyến. Chạy
 - **Bóng đá** xem kết quả, lịch thi đấu, bảng xếp hạng Ngoại hạng Anh, đội hình và thống kê trận đấu của Manchester United. Dữ liệu lấy từ ESPN công khai, cùng nguồn mà thư viện EasySoccerData dùng.
 - **Xoá video**: trong tab **Xem video**, bấm nút thùng rác cạnh một bài để bỏ bài đó khỏi danh sách phát trên YouTube. Cần tài khoản có quyền ghi YouTube (`token.json`) và máy chủ chạy cục bộ; bản tĩnh không có nút này.
 - **Tự đồng bộ**: khi chạy `run.bat` hoặc `router.py`, máy chủ đặt `ONG_YOUTUBE_WATCH=1`, đọc lại danh sách phát YouTube mỗi 60 giây và đẩy thay đổi tới mọi trình duyệt đang mở qua `/api/events` (Server-Sent Events). Có thể bấm **Đồng bộ ngay** bằng `POST /api/playlists/refresh`.
-- **Xem từ xa trên 5G**: chạy `python router.py` (cần `cloudflared` trong PATH). Script mở máy chủ dev ở cổng 8010 và đường hầm Cloudflare, in địa chỉ `https://...trycloudflare.com` cùng mật khẩu đăng nhập (tài khoản `ong`). Bản production: https://webappongnoi.vercel.app/
+- **Xem từ xa trên 5G**: chạy `python router.py` (cần `cloudflared` trong PATH). Script mở máy chủ dev ở cổng 8010 và đường hầm Cloudflare, in địa chỉ `https://...trycloudflare.com` cùng mật khẩu đăng nhập (tài khoản `ong`). Máy chủ chỉ chấp nhận đường hầm khi tên miền đúng dạng `*.trycloudflare.com`, có đủ header `cf-ray` và `cf-connecting-ip`, mật khẩu đã đặt và Basic Auth đúng. Bản production: https://webappongnoi.vercel.app/
 - **Giao diện**: các khoảng đệm dùng chung token trong `tokens.json` (`--pad-bar`, `--pad-head`, `--pad-surface`, `--pad-item`, `--gap-surface`), áp dụng cho thanh đầu trang, sidebar, thẻ, hộp thoại và các trang mới.
 
 Sau khi sửa giao diện, chạy `npm ci`, `npm run build`, `npm run check`. Kiểm tra Python: `python -m unittest discover -v`.

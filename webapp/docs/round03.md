@@ -20,8 +20,14 @@ Ngày 16/12/2026. Đọc instruction tại `E:\WorkHold\.instruction` (AGENTS.md
 - Chạy uvicorn cổng 8011: `/`, `/api/playlists`, `/api/hub/news` (24 tin), `/api/events` (text/event-stream) trả 200; DELETE mã sai trả 400.
 - Chromium (Playwright): hub hiện 8 lối tắt, 16 tin, thời tiết 29° + AQI 49, tỷ giá 26.037 VND, từ "bridge", bóng đá "2 – 1 / tại Arsenal 20-12"; tab Bóng đá có 10 kết quả, lịch Arsenal 20/12, bảng 20 đội làm nổi Man Utd hạng 19; hộp thoại trận có thống kê, 2 đội hình, 40 cầu thủ; tab Xem video có 6 dòng và 6 nút xoá.
 
+## Rà soát 16/12/2026
+
+1. **Chỉ nền sáng**: bỏ hoàn toàn chế độ tối — xoá khối `dark` và các màu chỉ dùng cho tối trong `tokens.json`, `build.mjs` chỉ xuất `:root` sáng, bỏ nút đổi nền và đoạn `theme()` trong `app.js`/`index.html`, bỏ biểu tượng `moon`/`sun`. Các trang hub và bóng đá dùng token sáng chung.
+2. **Bảo vệ tunnel chặt hơn**: middleware chỉ tin host đúng dạng `*.trycloudflare.com`, có header `cf-ray` và `cf-connecting-ip`, đã đặt mật khẩu; vẫn bắt buộc Basic Auth. `router.py` dùng mật khẩu 16 ký tự (`token_urlsafe(12)`) thay vì 8 ký tự hex. Thêm test `test_tunnel_needs_cloudflare_host_and_headers`.
+3. **Dọn code thừa**: bỏ import không dùng trong `hub.js`, gộp hàm trùng `shortBadge` vào `teamBadge` trong `football.js`, bỏ đoạn tìm `#football-refresh` không tồn tại, bỏ tham số thừa của `event_stream`, chuyển import `StreamingResponse` lên đầu `main.py`.
+4. **Kiểm thử xoá video thật trên YouTube**: tạo playlist riêng tư tạm, thêm video công khai, gọi `youtube_sync.delete_video`, thấy `playlistItems` trên YouTube từ 1 về 0 sau vài giây, file `playlists.json` và `youtube.json` tạm cập nhật đúng, gọi xoá lần hai bị từ chối 404, rồi xoá playlist tạm. Phát hiện YouTube trả danh sách trễ vài giây sau khi xoá, nên thêm bộ nhớ tạm `_deleted` 120 giây để vòng đồng bộ không thêm lại video vừa xoá.
+
 ## Chưa kiểm
 
-- Xoá video thật trên YouTube (cần quyền ghi của token; mới kiểm mã lỗi 400).
-- Vòng lặp watcher gọi YouTube thật (tránh tốn quota khi kiểm).
+- Vòng lặp watcher chạy nền với YouTube thật (chỉ kiểm `sync()` qua thao tác xoá ở trên).
 - browseros-neo MCP không kết nối được (cổng 9010); dùng Playwright dự phòng.

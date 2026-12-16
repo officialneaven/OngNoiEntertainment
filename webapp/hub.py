@@ -10,9 +10,12 @@ import httpx
 from fastapi import HTTPException
 
 SOURCES = (
-    ("VnExpress", "https://vnexpress.net/rss/tin-moi-nhat.rss"),
-    ("Thanh Niên", "https://thanhnien.vn/rss/home.rss"),
-    ("Dân Trí", "https://dantri.com.vn/rss/home.rss"),
+    ("Thời sự", "https://vnexpress.net/rss/thoi-su.rss"),
+    ("Kinh doanh", "https://vnexpress.net/rss/kinh-doanh.rss"),
+    ("Giải trí", "https://vnexpress.net/rss/giai-tri.rss"),
+    ("Thể thao", "https://vnexpress.net/rss/the-thao.rss"),
+    ("Sức khỏe", "https://vnexpress.net/rss/suc-khoe.rss"),
+    ("Đời sống", "https://vnexpress.net/rss/doi-song.rss"),
 )
 _client = httpx.Client(timeout=httpx.Timeout(8, connect=4), headers={"User-Agent": "GocCuaOng/1.0"})
 _cache = {}
@@ -50,11 +53,12 @@ def _feed(source: tuple[str, str]) -> list[dict]:
         items.append({
             "title": title,
             "link": link,
-            "source": name,
+            "source": "VnExpress",
+            "category": name,
             "time": date,
             "image": _image(description),
         })
-        if len(items) >= 8:
+        if len(items) >= 4:
             break
     return items
 
@@ -65,10 +69,9 @@ def news() -> list[dict]:
     if hit and hit[0] > now:
         return hit[1]
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
-        items = [item for group in pool.map(_feed, SOURCES) for item in group]
-    if not items:
+        groups = list(pool.map(_feed, SOURCES))
+    result = [item for group in groups for item in group]
+    if not result:
         raise HTTPException(502, "Chưa tải được tin mới.")
-    items.sort(key=lambda item: item["time"], reverse=True)
-    result = items[:24]
     _cache["news"] = (now + _TTL, result)
     return result

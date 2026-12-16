@@ -1,4 +1,4 @@
-import { $, all, button, icon, stored, store, api, folder, el, retry, selected, collapse, staticSite } from './ui.js'
+import { $, all, button, icon, stored, store, api, folder, el, retry, selected, collapse, staticSite, skeletonRows, skeletonLines } from './ui.js'
 import { marks, syncMarks } from './reader.js'
 import { savedVideos, syncVideo, remember, unfinished, startTime, timeLabel, rail } from './recent.js'
 import { setupSearch } from './search.js'
@@ -36,30 +36,33 @@ const scales = ['small', 'base', 'big', 'huge']
 let size = stored('scale', 1)
 function adjust(delta) {
   size = Math.min(scales.length - 1, Math.max(0, size + delta))
+  $('#text-size').value = String(size)
   root.dataset.scale = scales[size]
-  root.style.fontSize = 'var(--font-' + scales[size] + ')'
   $('#smaller').disabled = size === 0
   $('#larger').disabled = size === scales.length - 1
   store('scale', size)
 }
+$('#text-size').onchange = (event) => adjust(Number(event.target.value) - size)
 $('#smaller').onclick = () => adjust(-1)
 $('#larger').onclick = () => adjust(1)
 adjust(0)
-const system = matchMedia('(prefers-color-scheme: dark)')
-function theme() {
-  const current = stored('theme', null)
-  if (current) root.dataset.theme = current
-  const dark = current ? current === 'dark' : system.matches
-  $('#theme').replaceChildren(icon(dark ? 'sun' : 'moon'), dark ? 'Nền sáng' : 'Nền tối')
-  $('#theme').setAttribute('aria-label', dark ? 'Dùng nền sáng' : 'Dùng nền tối')
-  $('#theme').onclick = () => {
-    store('theme', dark ? 'light' : 'dark')
-    theme()
-  }
+const sideToggle = $('#side-toggle')
+let sidesCollapsed = stored('sides-collapsed', false)
+function applySides() {
+  const collapsed = sidesCollapsed && !narrow.matches
+  document.body.classList.toggle('sides-collapsed', collapsed)
+  sideToggle.title = collapsed ? 'Hiện cột bên' : 'Thu gọn cột bên'
+  sideToggle.setAttribute('aria-label', sideToggle.title)
+  sideToggle.setAttribute('aria-pressed', String(collapsed))
+  sideToggle.replaceChildren(icon(sidesCollapsed ? 'maximize-2' : 'minimize-2'))
 }
-system.addEventListener('change', theme)
-theme()
-
+sideToggle.onclick = () => {
+  sidesCollapsed = !sidesCollapsed
+  store('sides-collapsed', sidesCollapsed)
+  applySides()
+}
+applySides()
+narrow.addEventListener('change', applySides)
 let lists = [],
   current,
   track = 0,
@@ -87,7 +90,7 @@ function updateTitle(i) {
     el('span', '', '·  ' + (i + 1) + ' / ' + current.items.length),
   )
   $('#youtube').href = 'https://www.youtube.com/watch?v=' + item.id + '&list=' + current.id
-  all('#tracks button').forEach((node, n) => selected(node, n === i))
+  all('#tracks .track-play').forEach((node, n) => selected(node, n === i))
   updateAudioPlayer()
 }
 let playing = null
@@ -208,6 +211,10 @@ function attachPlayer() {
         if (e.target !== player) return
         showMediaLoading(e.data === YT.PlayerState.BUFFERING)
         if (e.data === YT.PlayerState.PLAYING) {
+          if ($('#videos').hidden && $('#books').hidden) {
+            player.pauseVideo()
+            return
+          }
           const index = current.items.findIndex((x) => x.id === e.target.getVideoData()?.video_id)
           if (index >= 0) updateTitle(index)
           playing = videoItem()
@@ -469,6 +476,7 @@ function subscribeEvents() {
   })
 }
 async function loadVideo() {
+  $('#playlists').replaceChildren(skeletonRows(8))
   try {
     lists = await api('playlists')
     renderPlaylists()
@@ -495,7 +503,7 @@ async function showBackup(path) {
   $('#folder-link').href = 'https://drive.google.com/drive/folders/' + id
   $('#drive-media video')?.snapshot?.()
   $('#drive-media').replaceChildren()
-  list.textContent = 'Đang tải danh sách…'
+  list.replaceChildren(skeletonRows(4))
   try {
     const files = await folder(id)
     if (ticket !== driveRequest) return
@@ -534,7 +542,7 @@ $('#settings-open').onclick = () => {
 $('#reader-settings').onclick = () => $('#settings-open').click()
 async function refreshBookCache() {
   const list = $('#book-cache-list')
-  list.textContent = 'Đang xem cache sách…'
+  list.replaceChildren(skeletonLines(3))
   try {
     const items = await api('cache')
     if (!items.length) {
@@ -604,15 +612,22 @@ function switchTab(view) {
   $('#books').hidden = view !== 'books'
   $('#xiangqi').hidden = view !== 'xiangqi'
   $('#football').hidden = view !== 'football'
-  if (view === 'hub') {
+  if (view !== 'books') {
     $('#audio-player').hidden = true
+    $('#audio-menu').hidden = true
+    $('#home').classList.remove('audio-active')
+    $('#reader').classList.remove('audio-active')
+    if (view !== 'video') {
+      player?.pauseVideo?.()
+      $('#stage video')?.pause()
+    }
+  }
+  if (view === 'hub') {
     showHub()
     hubWatching(openResult)
   } else if (view === 'football') {
-    $('#audio-player').hidden = true
     showFootball()
   } else if (view === 'xiangqi') {
-    $('#audio-player').hidden = true
     showXiangqi()
   } else if (view === 'books') {
     if (player && current) movePlayer($('#audio-video'))
@@ -621,7 +636,6 @@ function switchTab(view) {
     updateAudioPlayer()
   } else {
     movePlayer(stage)
-    $('#audio-player').hidden = true
     refreshWatching()
     syncVideo().then(refreshWatching)
   }

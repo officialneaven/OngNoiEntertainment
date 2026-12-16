@@ -1,6 +1,7 @@
 """Đồng bộ danh sách phát với YouTube và xoá video khỏi danh sách phát."""
 import json
 import re
+import time
 from pathlib import Path
 from threading import Lock
 
@@ -15,6 +16,19 @@ LISTS = BASE / "playlists.json"
 STATIC = BASE / "static" / "youtube.json"
 API = "https://www.googleapis.com/youtube/v3"
 _lock = Lock()
+_deleted: dict[tuple[str, str], float] = {}
+DELETE_GRACE = 120
+
+
+def _still_deleted(playlist_id: str, video_id: str) -> bool:
+    """YouTube may list a deleted item for a few seconds; ignore it meanwhile."""
+    when = _deleted.get((playlist_id, video_id))
+    if when is None:
+        return False
+    if time.time() - when < DELETE_GRACE:
+        return True
+    _deleted.pop((playlist_id, video_id), None)
+    return False
 
 
 def _public(lists: list[dict]) -> list[dict]:
@@ -62,10 +76,17 @@ def sync() -> bool:
         current = json.loads(LISTS.read_text(encoding="utf-8"))
         updated = json.loads(json.dumps(current))
         with httpx.Client(timeout=30) as client:
+            now = time.time()
+            for key, when in list(_deleted.items()):
+                if now - when >= DELETE_GRACE:
+                    _deleted.pop(key, None)
             for playlist in updated:
                 tracks = refresh_playlists.tracks(playlist, client)
                 if tracks:
-                    playlist["items"] = tracks
+                    playlist["items"] = [
+                        item for item in tracks
+                        if not _still_deleted(playlist["id"], item["id"])
+                    ]
         refresh_playlists.attach_backups(updated)
         if updated == current:
             return False
@@ -115,5 +136,6 @@ def delete_video(playlist_id: str, video_id: str) -> list[dict]:
         if response.status_code not in (200, 204):
             raise HTTPException(502, "YouTube chưa xoá được video. Hãy thử lại.")
         playlist["items"] = [item for item in playlist["items"] if item["id"] != video_id]
+        _deleted[(playlist_id, video_id)] = time.time()
         write_lists(lists)
         return lists

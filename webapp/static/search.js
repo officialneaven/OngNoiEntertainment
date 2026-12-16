@@ -1,4 +1,4 @@
-import { $, el, button, icon, api, retry } from './ui.js'
+import { $, el, button, icon, api, retry, skeletonRows } from './ui.js'
 import { marks } from './reader.js'
 import { bookName, addToShelf } from './books.js'
 import { startTime, timeLabel, savedVideos, watchKey } from './recent.js'
@@ -108,7 +108,7 @@ export function setupSearch(select, search = (term) => api('search?q=' + encodeU
     panel.hidden = false
     input.setAttribute('aria-expanded', 'true')
     status.textContent = 'Đang tìm…'
-    matches.replaceChildren()
+    matches.replaceChildren(skeletonRows(3))
     more.hidden = true
     files = []
     active = -1

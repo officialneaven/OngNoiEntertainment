@@ -1,5 +1,5 @@
 import { rail } from './recent.js'
-import { $, all, button, icon, api, folder, el, retry, selected, collapse, staticSite, stored, store } from './ui.js'
+import { $, all, button, icon, api, folder, el, retry, selected, collapse, staticSite, stored, store, skeletonCards, skeletonLines } from './ui.js'
 import { openBook, marks, syncMarks } from './reader.js'
 
 let roots,
@@ -11,6 +11,7 @@ let roots,
   shelf = staticSite ? stored('shelf', []) : [],
   mine = []
 const grid = $('#grid')
+const folders = $('#folders')
 const title = $('#heading')
 const status = $('#results')
 const key = (file) => 'book_' + file.id
@@ -79,20 +80,24 @@ function recentBooks() {
   rail('#reading', 'Tiếp tục đọc', books)
 }
 function entry(file) {
-  const card = el('div', 'entry panel')
+  const card = el('div', file.isFolder ? 'entry panel' : 'entry content-card')
   const mark = marks[key(file)]
   const label = file.isFolder ? file.name : bookName(file)
   const open = () => (file.isFolder ? browse([...path, file]) : resumeBook(file))
   const type = file.isFolder ? 'folder' : kind(file) === 'URL' ? 'link-2' : mark ? 'book-marked' : 'book-open'
   const heading = button('open', open, icon(type), el('span', '', label))
+  heading.title = label
   heading.id = 'item-' + file.id
   card.append(heading)
-  if (file.isFolder) return card
+  if (file.isFolder) {
+    heading.append(icon('chevron-right'))
+    return card
+  }
   card.append(el('small', '', kind(file) + (mark?.position ? ' · ' + mark.position : '')))
   const controls = el(
     'div',
     'actions',
-    button('primary', open, mark ? 'Đọc tiếp' : 'Đọc', icon('chevron-right')),
+    button('primary', open, mark ? 'Đọc' : 'Đọc', icon('chevron-right')),
   )
   if (!mine.some((f) => file.id === f.id)) {
     const pin = button('outline', async () => {
@@ -108,15 +113,16 @@ function entry(file) {
         } else updatePin()
       } catch (e) {
         pin.textContent = 'Thử lại'
-        card.append(el('small', '', e.message))
+        status.textContent = e.message
       } finally {
         pin.disabled = false
       }
     })
     function updatePin() {
+      pin.title = pin.ariaLabel = pinned(file) ? 'Xóa' : 'Thêm'
       pin.replaceChildren(
         icon(pinned(file) ? 'check' : 'book-plus'),
-        pinned(file) ? 'Bỏ khỏi tủ' : 'Thêm vào tủ',
+        el('span', '', pinned(file) ? 'Xóa' : 'Thêm'),
       )
     }
     updatePin()
@@ -127,16 +133,16 @@ function entry(file) {
 }
 function render(count = 24) {
   shown = Math.min(count, results.length)
-  grid.replaceChildren(...results.slice(0, shown).map(entry))
+  const visible = results.slice(0, shown)
+  folders.replaceChildren(...visible.filter((file) => file.isFolder).map(entry))
+  grid.replaceChildren(...visible.filter((file) => !file.isFolder).map(entry))
   $('#more').hidden = shown >= results.length
 }
 $('#more').onclick = () => {
   const first = shown
   const next = results.slice(first, first + 24)
-  grid.append(...next.map(entry))
-  shown += next.length
-  $('#more').hidden = shown >= results.length
-  grid.children[first]?.querySelector('button').focus()
+  render(first + next.length)
+  document.getElementById('item-' + next[0]?.id)?.focus()
 }
 function highlight() {
   selected($('#mine'), personal())
@@ -144,6 +150,7 @@ function highlight() {
   all('#categories button').forEach((node, i) => selected(node, categories[i]?.id === path[1]?.id))
 }
 async function loadCategories() {
+  $('#categories').replaceChildren(skeletonLines(4))
   try {
     categories = (await folder(roots.library))
       .filter((f) => f.isFolder)
@@ -165,10 +172,16 @@ function browse(next) {
   recentBooks()
   highlight()
   collapse()
+  const up = $('#folder-up')
+  up.hidden = path.length < 2
+  up.title = up.hidden ? '' : 'Quay lại ' + path.at(-2).name
+  up.onclick = () => browse(path.slice(0, -1))
   title.textContent = path.at(-1).name
   results = []
-  render()
-  status.textContent = 'Đang tải…'
+  folders.replaceChildren()
+  grid.replaceChildren(...skeletonCards(8).children)
+  status.textContent = ''
+  $('#more').hidden = true
   loadResults(++request)
 }
 async function loadResults(ticket) {
@@ -190,7 +203,9 @@ async function loadResults(ticket) {
     render()
     status.textContent = files.length ? '' : 'Thư mục trống.'
   } catch (e) {
-    if (ticket === request) retry(status, e, () => loadResults(ticket))
+    if (ticket !== request) return
+    grid.replaceChildren()
+    retry(status, e, () => browse(path))
   }
 }
 $('#mine').onclick = () => browse([roots.private])
@@ -202,7 +217,10 @@ export async function showBooks() {
     if (results.length) render(shown)
     return
   }
-  status.textContent = 'Đang mở tủ sách…'
+  status.replaceChildren(skeletonLines(2))
+  folders.replaceChildren()
+  grid.replaceChildren(...skeletonCards(8).children)
+  $('#categories').replaceChildren(skeletonLines(4))
   $('#mine').disabled = $('#library').disabled = true
   try {
     const [sources, items] = await Promise.all([api('sources'), staticSite ? shelf : api('shelf'), syncMarks()])
@@ -216,6 +234,8 @@ export async function showBooks() {
     browse([roots.private])
     loadCategories()
   } catch (e) {
+    folders.replaceChildren()
+    grid.replaceChildren()
     retry(status, e, showBooks)
   }
 }

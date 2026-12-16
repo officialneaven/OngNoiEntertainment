@@ -51,12 +51,13 @@ export function remember(file, seconds, duration, end = false) {
 export function rail(id, title, items) {
   const section = $(id)
   section.hidden = !items.length
+  section.observer?.disconnect()
   section.replaceChildren()
   if (!items.length) return
   const track = el('div', 'resume-track')
   const head = el('div', 'resume-title', icon('bookmark-check'), el('h2', '', title))
   const move = (direction) =>
-    track.scrollBy({ left: direction * track.firstChild.getBoundingClientRect().width, behavior: 'smooth' })
+    track.scrollBy({ left: direction * (track.firstChild.getBoundingClientRect().width + parseFloat(getComputedStyle(track).columnGap)), behavior: 'smooth' })
   const left = button('square', () => move(-1), icon('chevron-left'))
   const right = button('square', () => move(1), icon('chevron-right'))
   left.ariaLabel = 'Xem mục trước'
@@ -75,7 +76,7 @@ export function rail(id, title, items) {
       el('small', '', item.meta),
       progress,
     )
-    const node = button('resume-card panel', item.action, item.art, caption)
+    const node = button('resume-card content-card', item.action, item.art, caption)
     node.title = item.title
     track.append(node)
   }
@@ -86,7 +87,6 @@ export function rail(id, title, items) {
     right.disabled = track.scrollWidth - track.scrollLeft <= track.clientWidth + 1
   }
   track.onscroll = adjust
-  section.observer?.disconnect()
   section.observer = new ResizeObserver(adjust)
   section.observer.observe(track)
   adjust()

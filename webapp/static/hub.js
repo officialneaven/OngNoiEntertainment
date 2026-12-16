@@ -1,17 +1,35 @@
-import { $, el, button, icon, api, staticSite } from './ui.js'
+import { $, el, icon, api, staticSite, stored, store, tabList, skeletonLines, skeletonCards } from './ui.js'
 import { savedVideos, unfinished, timeLabel, rail } from './recent.js'
 import { manutd } from './football.js'
 
 const NHATRANG = { lat: 12.2388, lon: 109.1967 }
 const WEATHER_TEXT = {
-  0: 'Trời quang', 1: 'Gần quang', 2: 'Mây rải rác', 3: 'Nhiều mây', 45: 'Sương mù', 48: 'Sương mù',
-  51: 'Mưa phùn nhẹ', 53: 'Mưa phùn', 55: 'Mưa phùn dày', 61: 'Mưa nhẹ', 63: 'Mưa vừa', 65: 'Mưa to',
-  80: 'Mưa rào nhẹ', 81: 'Mưa rào vừa', 82: 'Mưa rào rất to', 95: 'Dông', 96: 'Dông kèm mưa đá', 99: 'Dông kèm mưa đá',
+  0: 'Trời quang', 1: 'Gần quang', 2: 'Mây rải rác', 3: 'Nhiều mây', 45: 'Sương mù', 48: 'Sương mù dày',
+  51: 'Mưa phùn nhẹ', 53: 'Mưa phùn', 55: 'Mưa phùn dày', 56: 'Mưa phùn lạnh', 57: 'Mưa phùn lạnh',
+  61: 'Mưa nhẹ', 63: 'Mưa vừa', 65: 'Mưa to', 66: 'Mưa lạnh', 67: 'Mưa lạnh',
+  71: 'Tuyết nhẹ', 73: 'Tuyết vừa', 75: 'Tuyết dày', 77: 'Tuyết hạt',
+  80: 'Mưa rào nhẹ', 81: 'Mưa rào vừa', 82: 'Mưa rào rất to', 85: 'Mưa tuyết', 86: 'Mưa tuyết',
+  95: 'Dông', 96: 'Dông kèm mưa đá', 99: 'Dông kèm mưa đá',
+}
+function weatherIcon(code) {
+  if (code === 0) return 'weather-clear'
+  if (code === 1 || code === 2) return 'weather-partly'
+  if (code === 3) return 'weather-cloud'
+  if (code === 45 || code === 48) return 'weather-fog'
+  if ([51, 53, 55, 56, 57].includes(code)) return 'weather-drizzle'
+  if ([61, 63, 66, 67, 80, 81].includes(code)) return 'weather-rain'
+  if ([65, 82].includes(code)) return 'weather-heavy'
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'weather-snow'
+  if ([95, 96, 99].includes(code)) return 'weather-storm'
+  return 'weather-cloud'
 }
 const NEWS_FEEDS = [
-  ['VnExpress', 'https://vnexpress.net/rss/tin-moi-nhat.rss'],
-  ['Thanh Niên', 'https://thanhnien.vn/rss/home.rss'],
-  ['Dân Trí', 'https://dantri.com.vn/rss/home.rss'],
+  ['Thời sự', 'https://vnexpress.net/rss/thoi-su.rss'],
+  ['Kinh doanh', 'https://vnexpress.net/rss/kinh-doanh.rss'],
+  ['Giải trí', 'https://vnexpress.net/rss/giai-tri.rss'],
+  ['Thể thao', 'https://vnexpress.net/rss/the-thao.rss'],
+  ['Sức khỏe', 'https://vnexpress.net/rss/suc-khoe.rss'],
+  ['Đời sống', 'https://vnexpress.net/rss/doi-song.rss'],
 ]
 const WORDS = [
   'welcome', 'family', 'morning', 'garden', 'happy', 'peaceful', 'health', 'friend', 'children', 'weather',
@@ -22,17 +40,14 @@ const SHORTCUTS = [
   ['YouTube', 'https://www.youtube.com', 'circle-play'],
   ['Facebook', 'https://www.facebook.com', 'users'],
   ['Zalo', 'https://chat.zalo.me', 'message-circle'],
-  ['Gmail', 'https://mail.google.com', 'mail'],
-  ['GitHub', 'https://github.com/officialneaven', 'globe'],
   ['VTV Go', 'https://vtvgo.vn', 'tv'],
-  ['Wikipedia', 'https://vi.wikipedia.org', 'globe'],
-  ['Google', 'https://www.google.com', 'search'],
 ]
 
 let loaded = false
 let newsTimer = 0
 
-const aqiLabel = (value) => (value <= 50 ? 'Tốt' : value <= 100 ? 'Trung bình' : value <= 150 ? 'Kém cho nhóm nhạy cảm' : 'Không tốt')
+const aqiLabel = (value) => (value <= 50 ? 'Tốt' : value <= 100 ? 'Trung bình' : value <= 150 ? 'Kém' : 'Xấu')
+const aqiLevel = (value) => (value <= 50 ? 'good' : value <= 100 ? 'moderate' : value <= 150 ? 'bad' : 'poor')
 const timeAgo = (seconds) => {
   if (!seconds) return ''
   const diff = Math.max(0, Date.now() / 1000 - seconds)
@@ -58,7 +73,7 @@ export function hubWatching(openResult) {
   const cards = Object.values(savedVideos)
     .filter(unfinished)
     .sort((a, b) => b.updated - a.updated)
-    .slice(0, 6)
+    .slice(0, 4)
     .map((file) => {
       const image = el('img')
       image.alt = ''
@@ -81,11 +96,14 @@ export function hubWatching(openResult) {
 
 async function loadWeather() {
   const box = $('#hub-weather')
+  box.replaceChildren(el('div', 'skeleton-stack', el('span', 'skeleton skeleton-block'), el('span', 'skeleton skeleton-line short')))
   try {
     const [forecast, air] = await Promise.all([
       fetch(
         'https://api.open-meteo.com/v1/forecast?latitude=' + NHATRANG.lat + '&longitude=' + NHATRANG.lon +
-          '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=Asia%2FBangkok&forecast_days=3',
+          '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m' +
+          '&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max' +
+          '&timezone=Asia%2FBangkok&forecast_days=3',
       ).then((r) => r.json()),
       fetch(
         'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + NHATRANG.lat + '&longitude=' + NHATRANG.lon + '&current=us_aqi',
@@ -99,20 +117,35 @@ async function loadWeather() {
       min: Math.round(forecast.daily.temperature_2m_min[index]),
       max: Math.round(forecast.daily.temperature_2m_max[index]),
       code: forecast.daily.weather_code[index],
+      rain: Math.round(forecast.daily.precipitation_probability_max?.[index] ?? 0),
     }))
     const aqi = air?.current?.us_aqi
-    const badge = $('#hub-aqi')
+    const metric = (iconName, label, value) =>
+      el('span', 'hub-weather-metric', icon(iconName), el('small', '', label), el('strong', '', value))
+    const metrics = el(
+      'div',
+      'hub-weather-metrics',
+      metric('thermometer', 'Cảm giác', Math.round(current.apparent_temperature ?? current.temperature_2m) + '°'),
+      metric('droplets', 'Độ ẩm', Math.round(current.relative_humidity_2m ?? 0) + '%'),
+      metric('wind', 'Gió', Math.round(current.wind_speed_10m ?? 0) + ' km/h'),
+      metric('umbrella', 'Mưa', (days[0]?.rain ?? 0) + '%'),
+    )
     if (typeof aqi === 'number') {
-      badge.textContent = 'AQI ' + Math.round(aqi) + ' · ' + aqiLabel(aqi)
-      badge.hidden = false
-    } else badge.hidden = true
+      const airBox = metric('leaf', 'Không khí', aqiLabel(aqi) + ' · AQI ' + Math.round(aqi))
+      airBox.classList.add('hub-aqi')
+      airBox.dataset.aqi = aqiLevel(aqi)
+      airBox.title = 'Chất lượng không khí: ' + aqiLabel(aqi)
+      metrics.append(airBox)
+    }
     box.replaceChildren(
       el(
         'div',
         'hub-weather-now',
+        icon(weatherIcon(current.weather_code)),
         el('strong', 'hub-temp', Math.round(current.temperature_2m) + '°'),
-        el('span', 'hub-weather-copy', el('b', '', WEATHER_TEXT[current.weather_code] || 'Hôm nay'), 'Nha Trang · ' + (forecast.timezone || '')),
+        el('span', 'hub-weather-copy', el('b', '', WEATHER_TEXT[current.weather_code] || 'Hôm nay')),
       ),
+      metrics,
     )
     const row = el('div', 'hub-forecast')
     for (const day of days) {
@@ -122,6 +155,7 @@ async function loadWeather() {
           'div',
           'hub-forecast-day',
           el('small', '', date.toLocaleDateString('vi-VN', { weekday: 'short' })),
+          icon(weatherIcon(day.code)),
           el('b', '', day.max + '°'),
           el('small', '', day.min + '°'),
         ),
@@ -135,6 +169,7 @@ async function loadWeather() {
 
 async function loadMarket() {
   const box = $('#hub-market')
+  box.replaceChildren(skeletonLines(2))
   try {
     const data = await fetch('https://open.er-api.com/v6/latest/USD').then((r) => r.json())
     const vnd = data?.rates?.VND
@@ -150,6 +185,7 @@ async function loadMarket() {
 
 async function loadWord() {
   const box = $('#hub-word')
+  box.replaceChildren(skeletonLines(2))
   try {
     const word = WORDS[dayNumber() % WORDS.length]
     const data = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + word).then((r) => r.json())
@@ -170,6 +206,7 @@ async function loadWord() {
 
 async function loadFootball() {
   const box = $('#hub-football')
+  box.replaceChildren(skeletonLines(2))
   try {
     const data = await manutd()
     const last = data.results[0]
@@ -180,7 +217,7 @@ async function loadFootball() {
       const date = new Date(match.date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
       const prefix = match.home.id === '360' ? 'vs' : 'tại'
       const rival = match.home.id === '360' ? match.away.name : match.home.name
-      return el('p', 'hub-football-line', el('small', '', label), el('span', '', prefix + ' ' + rival + score), el('small', '', date))
+      return el('p', 'hub-football-line', el('small', '', label), el('small', '', date), el('span', '', prefix + ' ' + rival + score))
     }
     box.replaceChildren(line(last, 'Gần nhất'), line(next, 'Sắp tới'))
   } catch {
@@ -188,70 +225,95 @@ async function loadFootball() {
   }
 }
 
-function renderNews(items) {
+const categories = ['Mới nhất', ...NEWS_FEEDS.map(([name]) => name)]
+const lastCategory = stored('news-tab', '')
+let category = categories.includes(lastCategory) ? lastCategory : categories[0]
+let articles = []
+let loadingNews = false
+let newsFailed = false
+
+function newsCard(item) {
+  const cover = el('span', 'news-cover', icon('newspaper'))
+  const link = el('a', 'hub-news-item content-card', cover)
+  link.title = item.title
+  link.href = item.link
+  link.target = '_blank'
+  link.rel = 'noopener'
+  if (typeof item.image === 'string' && item.image.startsWith('https://')) {
+    const image = el('img')
+    image.alt = ''
+    image.loading = 'lazy'
+    image.onerror = () => image.remove()
+    image.src = item.image
+    cover.append(image)
+  }
+  const info = [category === categories[0] ? item.category : item.source, timeAgo(item.time)]
+  link.append(el('span', 'hub-news-copy', el('strong', '', item.title), el('small', '', info.filter(Boolean).join(' · '))))
+  return link
+}
+
+function renderNews() {
   const box = $('#hub-news')
-  if (!items.length) {
-    box.textContent = 'Chưa có tin mới.'
+  const status = $('#news-status')
+  const items = category === categories[0]
+    ? [...new Map(articles.map((item) => [item.link, item])).values()].slice(0, 8)
+    : articles.filter((item) => item.category === category)
+  status.hidden = true
+  if (!items.length && loadingNews) {
+    box.replaceChildren(skeletonCards(category === categories[0] ? 8 : 4))
     return
   }
-  box.replaceChildren(
-    ...items.slice(0, 16).map((item) => {
-      const link = el('a', 'hub-news-item')
-      link.href = item.link
-      link.target = '_blank'
-      link.rel = 'noopener'
-      if (item.image) {
-        const image = el('img')
-        image.alt = ''
-        image.loading = 'lazy'
-        image.onerror = () => image.remove()
-        image.src = item.image
-        link.append(image)
-      }
-      link.append(
-        el(
-          'span',
-          'hub-news-copy',
-          el('strong', '', item.title),
-          el('small', '', item.source + (item.time ? ' · ' + timeAgo(item.time) : '')),
-        ),
-      )
-      return link
-    }),
+  box.replaceChildren(...items.map(newsCard))
+  if (newsFailed || !items.length) {
+    status.hidden = false
+    status.textContent = items.length
+      ? 'Chưa thể làm mới. Ông vẫn có thể đọc các tin đã tải.'
+      : 'Chưa có tin cho mục này. Ông thử tải lại hoặc chọn mục khác nhé.'
+  }
+}
+
+async function fetchNews() {
+  if (!staticSite) {
+    const items = await api('hub/news', { signal: AbortSignal.timeout(12000) }).catch(() => [])
+    if (Array.isArray(items) && items.length) return items
+  }
+  const feeds = await Promise.all(
+    NEWS_FEEDS.map(([category, url]) =>
+      fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(10000) })
+        .then((r) => r.json())
+        .then((data) => (data.items || []).slice(0, 4).map((entry) => ({
+          title: entry.title,
+          link: entry.link,
+          source: 'VnExpress',
+          category,
+          image: entry.thumbnail || '',
+          time: entry.pubDate ? new Date(entry.pubDate.replace(' ', 'T') + '+07:00').getTime() / 1000 : 0,
+        })))
+        .catch(() => []),
+    ),
   )
+  return feeds.flat()
 }
 
 async function loadNews() {
-  const box = $('#hub-news')
-  box.textContent = 'Đang tải tin…'
-  let items = []
+  if (loadingNews) return
+  loadingNews = true
+  const refresh = $('#hub-news-refresh')
+  refresh.disabled = true
+  $('#hub-news').setAttribute('aria-busy', 'true')
+  if (!articles.length) renderNews()
   try {
-    items = await api('hub/news')
+    const items = (await fetchNews()).filter((item) => item.title && /^https?:\/\//.test(item.link))
+    newsFailed = !items.length
+    if (items.length) articles = items.sort((a, b) => b.time - a.time)
   } catch {
-    items = []
+    newsFailed = true
+  } finally {
+    loadingNews = false
+    refresh.disabled = false
+    $('#hub-news').setAttribute('aria-busy', 'false')
+    renderNews()
   }
-  if (!items.length) {
-    try {
-      const feeds = await Promise.all(
-        NEWS_FEEDS.map(([source, url]) =>
-          fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url))
-            .then((r) => r.json())
-            .then((data) => (data.items || []).slice(0, 8).map((entry) => ({
-              title: entry.title,
-              link: entry.link,
-              source,
-              image: entry.thumbnail || '',
-              time: entry.pubDate ? new Date(entry.pubDate.replace(' ', 'T') + '+07:00').getTime() / 1000 : 0,
-            })))
-            .catch(() => []),
-        ),
-      )
-      items = feeds.flat().sort((a, b) => b.time - a.time)
-    } catch {
-      items = []
-    }
-  }
-  renderNews(items)
 }
 
 export function showHub() {
@@ -267,14 +329,21 @@ export function showHub() {
 }
 
 export function initHub() {
+  $('#news-tabs').replaceWith(tabList($('#hub-news'), 'Chuyên mục tin tức',
+    categories.map((name) => [name, name]), category, (name) => {
+      category = name
+      store('news-tab', name)
+      renderNews()
+    }))
   $('#hub-news-refresh').onclick = () => loadNews()
   $('#hub-weather-refresh').onclick = () => loadWeather()
-  // Refresh the weather and football card every 10 minutes while the hub is open.
+  // Refresh news, weather and football every 10 minutes while the hub is open.
   clearInterval(newsTimer)
   newsTimer = setInterval(() => {
     if (!$('#hub').hidden) {
       loadWeather()
       loadFootball()
+      loadNews()
     }
   }, 600000)
 }

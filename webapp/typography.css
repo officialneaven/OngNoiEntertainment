@@ -1,0 +1,80 @@
+/* Five text roles at every viewport. A−/A+ scales the entire set through rem. */
+html { font-size: var(--scale-root); }
+html[data-scale='small'] { --scale-factor: var(--scale-small); }
+html[data-scale='big'] { --scale-factor: var(--scale-big); }
+html[data-scale='huge'] { --scale-factor: var(--scale-huge); }
+
+/* Body copy and controls */
+body,
+button,
+input,
+select,
+textarea,
+table,
+.hub-shortcut {
+  font-size: var(--font-copy);
+}
+
+/* Page titles */
+h1,
+.football-hero-copy h2 {
+  font-size: var(--font-title);
+}
+
+/* Section titles */
+h2,
+.brand,
+.side-head,
+.hub-temp,
+.football-summary strong,
+.football-stat-card strong,
+.football-row-score,
+.football-score-team,
+strong.football-player-name {
+  font-size: var(--font-section);
+}
+
+/* Item titles and subheadings */
+h3,
+.entry .open,
+.resume-copy strong,
+.hub-news-copy strong,
+.audio-copy strong,
+.cache-item-copy strong,
+.football-next-head,
+.xq-item-name,
+#xq-status,
+#paper article {
+  font-size: var(--font-subheading);
+}
+
+/* Timings, progress, counts and secondary information */
+small,
+time,
+time.football-row-score,
+.badge,
+.meta,
+.status,
+.mini-book,
+.audio-progress,
+.audio-playlist-button,
+.hub-word-word span,
+.hub-weather-copy span,
+.football-row-date,
+.football-row-result,
+.football-player-number,
+.football-player-position,
+.football-player-nation,
+.football-next-time strong,
+.football-countdown strong,
+.football-standings-table,
+.xq-side,
+.xq-step,
+.xq-empty,
+#search-status,
+#book-cache-note,
+#results,
+#saved,
+#total {
+  font-size: var(--font-timing);
+}

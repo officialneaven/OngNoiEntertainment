@@ -14,8 +14,9 @@ PORT = int(os.getenv("ONG_ROUTER_PORT", "8010"))
 
 def main():
     env = os.environ.copy()
-    password = os.getenv("ONG_LAN_PASSWORD") or secrets.token_hex(4)
+    password = os.getenv("ONG_LAN_PASSWORD") or secrets.token_urlsafe(12)
     env["ONG_LAN_PASSWORD"] = password
+    # Only Cloudflare quick-tunnel hosts with Cloudflare headers and this password pass.
     env["ONG_TRUST_TUNNEL"] = "1"
     env["ONG_YOUTUBE_WATCH"] = os.getenv("ONG_YOUTUBE_WATCH", "1")
     server = subprocess.Popen(

@@ -10,8 +10,11 @@ const resolve = (token, path = []) => {
   return key ? resolve(tokens.ref[key], [...path, token]) : token.$value
 }
 const project = (group) => Object.fromEntries(Object.entries(group).map(([name, t]) => [name, resolve(t)]))
-const light = project(tokens.ui),
-  dark = project(tokens.dark)
+const light = project(tokens.ui)
+const fixedPixels = /\dpx\b/i
+for (const [key, value] of Object.entries(light)) {
+  if (fixedPixels.test(value)) throw Error('Use relative units for ' + key)
+}
 const block = (group) =>
   Object.entries(group)
     .map(([key, value]) => '  --' + key + ': ' + value + ';')
@@ -21,20 +24,30 @@ const out = (name, data) => {
     if (read(name) !== data) throw Error('Build drift: ' + name)
   } else writeFileSync(name, data)
 }
-out('tokens.manifest.json', JSON.stringify({ light, dark: { ...light, ...dark } }, null, 2))
-out(
-  'static/tokens.css',
-  '/* Generated from tokens.json */\n:root {\n' +
-    block(light) +
-    '\n}\n' +
-    '[data-theme="dark"] {\n' +
-    block(dark) +
-    '\n}\n@media (prefers-color-scheme: dark) {\n:root:not([data-theme]) {\n' +
-    block(dark) +
-    '\n}\n}\n',
-)
 
-const css = postcss.parse(read('layout.css') + '\n' + read('static/xiangqi.css'))
+// Keep the same five type sizes across components and breakpoints.
+const roles = ['title', 'section', 'subheading', 'copy', 'timing']
+const sizes = roles.map((role) => light['font-' + role])
+if (sizes.some((v, i) => !/^\d+(?:\.\d+)?rem$/.test(v) || (i > 0 && parseFloat(v) >= parseFloat(sizes[i - 1]))))
+  throw Error('The five type sizes must be distinct and descending in rem')
+const sheets = ['layout.css', 'static/xiangqi.css', 'typography.css']
+const css = postcss.root()
+for (const file of sheets) {
+  const source = read(file)
+  if (fixedPixels.test(source)) throw Error('Use relative units in ' + file)
+  const sheet = postcss.parse(source, { from: file })
+  sheet.walkDecls((d) => {
+    if (/^(padding(?:-|$)|border(?:-[a-z]+)*-radius$)/.test(d.prop) && !/^var\(--[\w-]+\)$/.test(d.value))
+      throw d.error('Use one shared padding or radius variable from tokens.json')
+    if (d.prop === 'font' && d.value !== 'inherit') throw d.error('Use the typography roles instead of font shorthand')
+    if (d.prop !== 'font-size') return
+    const rootScale = d.parent.selector === 'html' && d.value === 'var(--scale-root)'
+    if (file !== 'typography.css' || d.parent.parent !== sheet ||
+        !(rootScale || roles.some((role) => d.value === 'var(--font-' + role + ')')))
+      throw d.error('Define sizes only in typography.css using the five shared roles')
+  })
+  css.append(sheet)
+}
 css.walkDecls((d) =>
   parse(d.value).walk((node) => {
     const v = node.value
@@ -55,10 +68,12 @@ css.walkAtRules('media', (rule) => {
       })(),
   )
 })
-out('static/style.css', '/* Edit layout.css, then run npm run build */\n' + css.toString())
+out('tokens.manifest.json', JSON.stringify(light, null, 2))
+out('static/tokens.css', '/* Generated from tokens.json */\n:root {\n' + block(light) + '\n}\n')
+out('static/style.css', '/* Edit layout.css, static/xiangqi.css or typography.css, then run npm run build */\n' + css.toString())
 mkdirSync('static/fonts', { recursive: true })
 let fonts = ''
-for (const [face, weights] of Object.entries({ 'be-vietnam-pro': [400, 600, 700], lora: [700] })) {
+for (const [face, weights] of Object.entries({ 'google-sans': [400, 500, 600, 700] })) {
   const pkg = 'node_modules/@fontsource/' + face
   copyFileSync(pkg + '/LICENSE', 'static/fonts/' + face + '.txt')
   for (const weight of weights) {
@@ -77,7 +92,7 @@ for (const [face, weights] of Object.entries({ 'be-vietnam-pro': [400, 600, 700]
 }
 out('static/fonts.css', fonts)
 const icons =
-  'settings list-music circle-play book-open moon sun minus plus skip-back skip-forward audio-lines music-2 external-link library pin folder-open folder chevron-right chevron-down chevron-left search arrow-left bookmark bookmark-check book-marked book-plus check x refresh-cw image type link-2 cloud-alert list-video monitor-play play pause chess-pawn puzzle menu files download sparkles trophy trash-2 newspaper cloud-sun dollar-sign users message-circle mail globe tv volume-2'.split(
+  'settings list-music circle-play book-open minus plus skip-back skip-forward audio-lines music-2 external-link library pin folder-open folder chevron-right chevron-down chevron-up chevron-left search arrow-left bookmark bookmark-check book-marked book-plus check x refresh-cw image type link-2 cloud-alert list-video monitor-play play pause chess-pawn puzzle menu files download sparkles trophy trash-2 newspaper cloud-sun dollar-sign users message-circle mail globe tv volume-2 minimize-2 maximize-2 a-arrow-down a-arrow-up arrow-up-right shirt droplets wind umbrella thermometer leaf'.split(
     ' ',
   )
 copyFileSync('node_modules/lucide-static/LICENSE', 'static/icons-license.txt')

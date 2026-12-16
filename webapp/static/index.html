@@ -13,20 +13,20 @@
   <body>
     <header id="header">
       <div class="shell bar">
-        <div class="brand"><img src="/static/mark.svg" alt="" />Góc của Ông</div>
+        <div class="brand"><img src="/static/mark.svg" alt="" /><span>Góc của Ông</span></div>
         <nav aria-label="Chức năng chính">
-          <button id="hub-tab" aria-pressed="true"><i data-icon="sparkles"></i>Khám phá</button>
-          <button id="video-tab" aria-pressed="false"><i data-icon="circle-play"></i>Xem video</button>
-          <button id="book-tab" aria-pressed="false"><i data-icon="book-open"></i>Đọc sách</button>
-          <button id="xiangqi-tab" aria-pressed="false"><i data-icon="chess-pawn"></i>Cờ tướng</button>
-          <button id="football-tab" aria-pressed="false"><i data-icon="trophy"></i>Bóng đá</button>
+          <button id="hub-tab" aria-pressed="true"><i data-icon="sparkles"></i>Bản tin</button>
+          <button id="video-tab" aria-pressed="false"><i data-icon="circle-play"></i>Video</button>
+          <button id="book-tab" aria-pressed="false"><i data-icon="book-open"></i>Sách</button>
+          <button id="xiangqi-tab" aria-pressed="false"><i data-icon="chess-pawn"></i><span>Cờ<span class="nav-detail"> tướng</span></span></button>
+          <button id="football-tab" aria-pressed="false"><i data-icon="trophy"></i><span>Bóng<span class="nav-detail"> đá</span></span></button>
         </nav>
         <form id="search" role="search" autocomplete="off">
           <i data-icon="search"></i>
           <input
             id="query"
             type="search"
-            placeholder="Tìm video, sách…"
+            placeholder="Tìm kiếm…"
             aria-label="Tìm video và sách trong toàn bộ thư viện"
             maxlength="150"
             aria-controls="suggestions"
@@ -37,14 +37,17 @@
           <div id="suggestions" hidden>
             <div id="search-status" role="status"></div>
             <div id="matches" role="listbox" aria-label="Gợi ý"></div>
-            <button type="button" id="more-matches" hidden>Xem thêm</button>
+            <button type="button" id="more-matches" class="square" hidden aria-label="Xem thêm kết quả" title="Xem thêm kết quả"><i data-icon="chevron-down"></i></button>
           </div>
         </form>
         <div class="settings">
           <div class="scale">
-            <button id="smaller" aria-label="Giảm cỡ chữ">A−</button>
-            <button id="larger" aria-label="Tăng cỡ chữ">A+</button>
+            <button id="smaller" aria-label="Giảm cỡ chữ" title="Giảm cỡ chữ"><i data-icon="a-arrow-down"></i></button>
+            <button id="larger" aria-label="Tăng cỡ chữ" title="Tăng cỡ chữ"><i data-icon="a-arrow-up"></i></button>
           </div>
+          <button id="side-toggle" class="square" aria-label="Thu gọn cột hai bên" title="Thu gọn cột hai bên" aria-pressed="false">
+            <i data-icon="minimize-2"></i>
+          </button>
           <button id="settings-open" class="square" aria-label="Cài đặt" title="Cài đặt">
             <i data-icon="settings"></i>
           </button>
@@ -54,49 +57,48 @@
     <main class="shell" id="home">
       <div id="hub" class="workspace hub-workspace">
         <section id="hub-main">
-          <section id="hub-intro" class="panel hub-intro">
-            <div>
-              <p id="hub-date" class="meta"></p>
-              <h1>Chào ông, hôm nay xem gì?</h1>
-            </div>
+          <section id="hub-intro" class="hub-intro">
+            <h1>Chào ông, hôm nay xem gì?</h1>
+            <p id="hub-date" class="meta"></p>
           </section>
           <div id="watching-hub" class="resume" hidden></div>
           <div id="hub-shortcuts" class="hub-shortcuts" aria-label="Lối tắt"></div>
-          <section class="panel hub-card">
+          <section class="panel hub-card news-panel">
             <div class="hub-card-head">
               <h2><i data-icon="newspaper"></i>Tin mới</h2>
               <button id="hub-news-refresh" class="square" aria-label="Tải lại tin" title="Tải lại tin">
                 <i data-icon="refresh-cw"></i>
               </button>
             </div>
-            <div id="hub-news" class="hub-news" aria-live="polite">Đang tải…</div>
+            <div id="news-tabs"></div>
+            <p id="news-status" class="meta" role="status" hidden></p>
+            <div id="hub-news" class="hub-news card-grid"></div>
           </section>
         </section>
         <aside class="hub-side">
-          <section class="panel hub-card">
+          <section class="panel hub-card hub-promo">
             <div class="hub-card-head">
               <h2><i data-icon="cloud-sun"></i>Nha Trang</h2>
-              <span id="hub-aqi" class="badge" hidden></span>
               <button id="hub-weather-refresh" class="square" aria-label="Tải lại thời tiết" title="Tải lại thời tiết">
                 <i data-icon="refresh-cw"></i>
               </button>
             </div>
-            <div id="hub-weather" class="hub-weather">Đang tải…</div>
+            <div id="hub-weather" class="hub-weather"></div>
           </section>
           <section class="panel hub-card">
             <div class="hub-card-head">
               <h2><i data-icon="trophy"></i>Manchester United</h2>
-              <button id="hub-football-open" class="hub-link">Xem tất cả</button>
+              <button id="hub-football-open" class="square" aria-label="Xem tất cả bóng đá" title="Xem tất cả bóng đá"><i data-icon="arrow-up-right"></i></button>
             </div>
-            <div id="hub-football">Đang tải…</div>
+            <div id="hub-football"></div>
           </section>
           <section class="panel hub-card">
             <div class="hub-card-head"><h2><i data-icon="dollar-sign"></i>Tỷ giá</h2></div>
-            <div id="hub-market">Đang tải…</div>
+            <div id="hub-market"></div>
           </section>
           <section class="panel hub-card">
             <div class="hub-card-head"><h2><i data-icon="book-open"></i>Mỗi ngày một từ</h2></div>
-            <div id="hub-word">Đang tải…</div>
+            <div id="hub-word"></div>
           </section>
         </aside>
       </div>
@@ -111,7 +113,7 @@
               <i data-icon="list-music"></i>Danh sách phát <span id="count" class="badge"></span
               ><i data-icon="chevron-down"></i>
             </button>
-            <div class="side-body" id="playlists">Đang tải…</div>
+            <div class="side-body" id="playlists"></div>
           </div>
         </aside>
         <section id="video-main" aria-label="Trình phát" hidden>
@@ -150,10 +152,14 @@
           </div>
         </aside>
         <section id="book-main">
-          <h1 id="heading">Sách của tôi</h1>
+          <div class="library-title">
+            <button id="folder-up" class="square" aria-label="Thư mục cha" hidden><i data-icon="arrow-left"></i></button>
+            <h1 id="heading">Sách của tôi</h1>
+          </div>
           <div id="results" role="status"></div>
-          <div id="grid"></div>
-          <button id="more" class="outline" hidden>Xem thêm<i data-icon="chevron-down"></i></button>
+          <div id="folders" class="card-grid"></div>
+          <div id="grid" class="card-grid"></div>
+          <button id="more" class="square" hidden aria-label="Xem thêm sách" title="Xem thêm sách"><i data-icon="chevron-down"></i></button>
         </section>
       </div>
       <div id="xiangqi" class="workspace" hidden>
@@ -176,7 +182,7 @@
           <div class="xq-actions" role="group" aria-label="Điều khiển bàn cờ">
             <button id="xq-undo" class="outline">Đi lại</button>
             <button id="xq-play" class="primary" aria-label="Chạy thử"></button>
-            <label class="xq-engine-control">
+            <label class="xq-engine-control select-field">
               <span>Máy</span>
               <select id="xq-level" aria-label="Độ khó của máy"></select>
               <i data-icon="chevron-down"></i>
@@ -233,16 +239,16 @@
     </div>
     <section id="reader" hidden aria-label="Trình đọc sách">
       <div class="tools">
-        <button id="back"><i data-icon="arrow-left"></i>Trở lại</button>
+        <button id="back" aria-label="Trở lại"><i data-icon="arrow-left"></i><span>Trở lại</span></button>
         <div id="book-heading">
-          <button id="contents-toggle" class="outline" aria-controls="contents" aria-expanded="false">
-            <i data-icon="menu"></i>Mục lục
+          <button id="contents-toggle" aria-label="Mục lục" class="outline" aria-controls="contents" aria-expanded="false">
+            <i data-icon="menu"></i><span>Mục lục</span>
           </button>
           <h1 id="book-title"></h1>
         </div>
         <div class="scale">
-          <button id="decrease" aria-label="Thu nhỏ trang sách">A−</button>
-          <button id="increase" aria-label="Phóng to trang sách">A+</button>
+          <button id="decrease" aria-label="Thu nhỏ trang sách" title="Thu nhỏ trang sách"><i data-icon="a-arrow-down"></i></button>
+          <button id="increase" aria-label="Phóng to trang sách" title="Phóng to trang sách"><i data-icon="a-arrow-up"></i></button>
         </div>
         <button class="outline" id="original" hidden>Bản gốc</button>
         <button class="outline square" id="reader-settings" aria-label="Cài đặt"><i data-icon="settings"></i></button>
@@ -302,9 +308,17 @@
         <h2 id="settings-title">Cài đặt</h2>
         <button class="square" id="settings-close" aria-label="Đóng cài đặt"><i data-icon="x"></i></button>
       </div>
-      <div class="setting-row">
-        <span>Giao diện</span
-        ><button id="theme" class="outline" aria-label="Đổi màu nền"><i data-icon="moon"></i></button>
+      <div class="setting-row text-setting">
+        <label for="text-size">Cỡ chữ giao diện</label>
+        <div class="select-field">
+          <select id="text-size">
+            <option value="0">Nhỏ</option>
+            <option value="1">Vừa</option>
+            <option value="2">Lớn</option>
+            <option value="3">Rất lớn</option>
+          </select>
+          <i data-icon="chevron-down"></i>
+        </div>
       </div>
       <section id="device-sync" hidden>
         <h3>Đồng bộ Google Drive</h3>

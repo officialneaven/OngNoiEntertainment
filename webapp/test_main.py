@@ -51,6 +51,15 @@ class ApplicationTest(unittest.TestCase):
             self.assertEqual(self.client.get('/api/sources').status_code,401)
             self.client.get('/api/sources',auth=('ong','example')).raise_for_status()
 
+    def test_tunnel_needs_cloudflare_host_and_headers(self):
+        with patch.object(main, 'lan_password', 'secret'), patch.dict('os.environ', {'ONG_TRUST_TUNNEL': '1'}):
+            cf = {'host': 'demo.trycloudflare.com', 'cf-ray': '1', 'cf-connecting-ip': '1.2.3.4'}
+            self.assertEqual(self.client.get('/api/sources', headers={'host': cf['host']}).status_code, 403)
+            self.assertEqual(self.client.get('/api/sources', headers={'host': cf['host'], 'cf-ray': '1'}).status_code, 403)
+            self.assertEqual(self.client.get('/api/sources', headers=cf).status_code, 401)
+            self.client.get('/api/sources', headers=cf, auth=('ong', 'secret')).raise_for_status()
+            self.assertEqual(self.client.get('/api/sources', headers={**cf, 'host': 'evil.example.com'}, auth=('ong', 'secret')).status_code, 403)
+
     def test_web_links(self):
         self.assertIsNone(main.shortcut(b'URL=javascript:alert(1)'))
         self.assertEqual(main.shortcut(b'[InternetShortcut]\nURL=https://example.org/\r\n'),'https://example.org/')

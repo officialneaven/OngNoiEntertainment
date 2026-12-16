@@ -14,7 +14,7 @@ from threading import Lock, RLock, Thread
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from filelock import FileLock
@@ -41,13 +41,22 @@ RAW_CACHE_LIMIT = 2
 PAGE_CACHE_LIMIT = 24
 CHAPTER_CACHE_LIMIT = 24
 lan_password = os.getenv("ONG_LAN_PASSWORD")
+TUNNEL_HOST = re.compile(r"^[a-z0-9-]+\.trycloudflare\.com$")
 
 
 @app.middleware("http")
 async def family_only(request: Request, call_next):
     host = request.url.hostname
     local = host in ("127.0.0.1", "localhost", "::1", "testserver")
-    if not local and os.getenv("ONG_TRUST_TUNNEL") == "1" and host:
+    if (
+        not local
+        and host
+        and os.getenv("ONG_TRUST_TUNNEL") == "1"
+        and lan_password
+        and TUNNEL_HOST.fullmatch(host)
+        and request.headers.get("cf-ray")
+        and request.headers.get("cf-connecting-ip")
+    ):
         local = True
     if not local:
         try:
@@ -69,12 +78,13 @@ async def family_only(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
     response.headers["Cache-Control"] = "private, no-cache" if request.url.path.startswith("/static") else "no-store"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' https://www.youtube.com; "
         "img-src 'self' data: https:; "
         "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com "
-        "https://site.api.espn.com https://open.er-api.com https://api.dictionaryapi.dev https://api.rss2json.com; "
+        "https://site.api.espn.com https://sports.core.api.espn.com https://en.wikipedia.org https://open.er-api.com https://api.dictionaryapi.dev https://api.rss2json.com; "
         "frame-src https://www.youtube.com https://drive.google.com; "
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
@@ -527,10 +537,9 @@ def remove_playlist_item(playlist_id: str, video_id: str):
 
 
 @app.get("/api/events")
-def event_stream(request: Request):
+def event_stream():
     """Server-Sent Events: playlist changes push to every open browser."""
     queue = events.subscribe()
-    from fastapi.responses import StreamingResponse
     return StreamingResponse(
         events.stream(queue),
         media_type="text/event-stream",

@@ -1,9 +1,9 @@
 /* Cờ tướng dùng chung lưới, sidebar, màu và tương tác của ứng dụng. */
 #xiangqi {
   grid-template-columns:
-    clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max))
+    var(--sidebar-width)
     minmax(0, 1fr)
-    clamp(var(--sidebar-min), var(--side-width), var(--sidebar-max));
+    var(--sidebar-width);
   align-items: stretch;
 }
 #xiangqi .sidebar {
@@ -18,22 +18,18 @@
 .xq-left-side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--gap-surface);
 }
 .xq-new-button {
   width: 100%;
-  min-height: var(--logo);
+  min-height: var(--touch);
   justify-content: flex-start;
-  font-size: var(--font-body);
 }
 .xq-list-group {
   display: grid;
-  gap: var(--space-2);
-  padding-top: var(--space-3);
+  gap: var(--gap-surface);
+  padding-top: var(--pad-md);
   border-top: var(--border) solid var(--color-line);
-}
-#xiangqi h2 {
-  font-size: var(--font-head);
 }
 #xq-saved,
 #xq-puzzles {
@@ -44,12 +40,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--pad-item);
 }
 #xq-puzzles .xq-item {
   grid-template-columns: auto 1fr;
   align-items: center;
-  column-gap: var(--space-3);
+  column-gap: var(--gap-surface);
 }
 .xq-item-name {
   display: -webkit-box;
@@ -60,7 +56,6 @@
 }
 #xiangqi .xq-item small {
   color: var(--color-secondary);
-  font-size: var(--font-meta);
 }
 .xq-saved-row {
   display: grid;
@@ -71,20 +66,21 @@
 #xiangqi .xq-delete {
   width: var(--touch);
   height: var(--touch);
-  padding: 0;
+  padding: var(--pad-none);
   color: var(--color-secondary);
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 .xq-empty {
-  margin: 0;
   color: var(--color-secondary);
-  font-size: var(--font-meta);
 }
 #xq-main {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--gap-surface);
   min-width: 0;
   container-type: inline-size;
 }
@@ -93,8 +89,8 @@
   justify-content: center;
   align-items: center;
   min-height: var(--touch);
-  gap: var(--space-2);
-  font-weight: 600;
+  gap: var(--gap-surface);
+  font-weight: var(--weight-medium);
   color: var(--color-accent);
   text-align: center;
 }
@@ -106,7 +102,6 @@
 .xq-board {
   position: relative;
   width: min(100%, max(var(--card-min), calc((var(--rail-height) - var(--touch) * 2 - var(--space-4)) * 9.12 / 10.88)));
-  margin-inline: auto;
   aspect-ratio: 9.12 / 10.88;
   border: var(--border) solid var(--color-line);
   border-radius: var(--radius-md);
@@ -143,14 +138,13 @@
   min-height: 0;
   transform: translate(-50%, -50%);
   border: 0;
-  padding: 0;
+  padding: var(--pad-none);
   background: transparent;
   border-radius: var(--radius-round);
   cursor: pointer;
 }
 #xiangqi .xq-sq:hover {
-  transform: translate(-50%, -50%);
-  background: transparent;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
 }
 .xq-sq img {
   width: 100%;
@@ -195,8 +189,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  font-size: var(--font-body);
+  gap: var(--gap-surface);
   font-weight: var(--weight-medium);
 }
 .xq-actions {
@@ -204,7 +197,7 @@
   flex-wrap: wrap;
 }
 .xq-actions button {
-  padding-inline: var(--space-3);
+  padding-inline: var(--pad-md);
 }
 #xq-play {
   min-width: calc(var(--touch) * 3);
@@ -213,62 +206,11 @@
   position: relative;
   color: var(--color-secondary);
 }
-#xq-level {
-  appearance: none;
-  min-height: var(--touch);
-  padding: var(--space-2) calc(var(--space-5) + var(--icon)) var(--space-2) var(--space-4);
-  border: var(--border) solid var(--color-line);
-  border-radius: var(--radius-md);
-  color: var(--color-text);
-  background: var(--color-surface);
-  font: inherit;
-  cursor: pointer;
-}
-.xq-engine-control svg {
-  position: absolute;
-  right: var(--space-3);
-  color: var(--color-accent);
-  pointer-events: none;
-}
-#xq-level:hover,
-#xq-level:focus-visible {
-  border-color: var(--color-accent);
-}
-@supports (appearance: base-select) {
-  #xq-level,
-  #xq-level::picker(select) {
-    appearance: base-select;
-  }
-  #xq-level::picker-icon {
-    display: none;
-  }
-  #xq-level::picker(select) {
-    min-width: calc(var(--touch) * 3);
-    padding: var(--space-2);
-    border: var(--border) solid var(--color-line);
-    border-radius: var(--radius-md);
-    color: var(--color-text);
-    background: var(--color-surface);
-    box-shadow: var(--play-shadow);
-  }
-  #xq-level option {
-    padding: var(--space-2) var(--space-3);
-    min-height: var(--touch);
-    gap: var(--space-2);
-    border-radius: var(--radius-sm);
-    font: inherit;
-  }
-  #xq-level option:checked,
-  #xq-level option:hover {
-    background: var(--color-selected);
-    color: var(--color-accent);
-  }
-}
 @container (width < 25rem) {
   .xq-engine-control span,
   #xq-play span { display: none; }
   #xq-play { min-width: var(--touch); }
-  .xq-actions button { padding-inline: var(--space-2); }
+  .xq-actions button { padding-inline: var(--pad-sm); }
 }
 .xq-transport {
   display: flex;
@@ -278,8 +220,8 @@
 #xiangqi .xq-transport button {
   width: var(--touch);
   height: var(--touch);
-  padding: 0;
-  border-radius: var(--radius-round);
+  padding: var(--pad-none);
+  border-radius: var(--radius-md);
 }
 #xq-progress {
   width: 100%;
@@ -287,10 +229,8 @@
   accent-color: var(--color-accent);
 }
 .xq-step {
-  margin: 0;
   color: var(--color-secondary);
   text-align: center;
-  font-size: var(--font-meta);
 }
 .xq-step b { color: var(--color-accent); }
 #xq-moves {
@@ -302,12 +242,11 @@
 }
 #xiangqi .xq-move {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: flex-start;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--font-body);
+  padding: var(--pad-compact);
 }
 #xiangqi .xq-move[aria-current='true'] {
   color: var(--color-accent);
@@ -320,8 +259,7 @@
 }
 .xq-side {
   flex: 0 0 4ch;
-  font-size: var(--font-meta);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 #xiangqi .xq-side.xq-red {
   color: var(--color-accent);
@@ -339,9 +277,23 @@
   #xiangqi > .sidebar:last-child { grid-column: 1 / -1; }
   #xq-moves { max-height: var(--panel-height); }
 }
-@media (max-width: $phone) {
+@media (max-width: $tablet) {
   #xiangqi { grid-template-columns: minmax(0, 1fr); }
   #xq-main { grid-row: 1; }
   #xiangqi > .sidebar:last-child { grid-column: auto; }
   #xiangqi > .sidebar:first-child { max-height: var(--panel-height); }
+}
+
+#xq-level {
+  max-width: 100%;
+}
+.xq-engine-control {
+  min-width: 0;
+  max-width: 100%;
+}
+@container (width < 27rem) {
+  .xq-actions > button, .xq-engine-control {
+    flex: 1 1 auto;
+  }
+  #xq-level { width: 100%; }
 }

@@ -90,7 +90,7 @@ function scale(delta = 0) {
   if (image) imageSize = level
   else textSize = level
   store(image ? 'imageSize' : 'readSize', level)
-  paper.style.setProperty('--reading', 'var(--read-' + textSize + ')')
+  paper.style.setProperty('--text-zoom', 'var(--zoom-' + textSize + ')')
   paper.style.setProperty('--zoom', 'var(--zoom-' + imageSize + ')')
   paper.style.setProperty(
     '--zoom-factor',
