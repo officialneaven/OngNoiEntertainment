@@ -1853,6 +1853,39 @@ footer {
   background: var(--color-selected);
   box-shadow: none;
 }
+.hub-shortcut-item {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.hub-shortcut-item .hub-shortcut {
+  flex: 1;
+  min-width: 0;
+}
+.hub-shortcut-edit {
+  color: var(--color-secondary);
+}
+.hub-shortcut-edit:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.hub-shortcut-add {
+  border-style: dashed;
+  color: var(--color-secondary);
+}
+.shortcut-form {
+  display: grid;
+  gap: var(--space-2);
+}
+.shortcut-form label {
+  color: var(--color-secondary);
+}
+.shortcut-form .options {
+  padding-top: var(--pad-sm);
+}
+.shortcut-form .options button {
+  flex: 1;
+}
 .hub-card {
   container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);

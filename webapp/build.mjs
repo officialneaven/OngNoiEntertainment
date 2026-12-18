@@ -92,7 +92,7 @@ for (const [face, weights] of Object.entries({ 'google-sans': [400, 500, 600, 70
 }
 out('static/fonts.css', fonts)
 const icons =
-  'settings list-music circle-play book-open minus plus skip-back skip-forward audio-lines music-2 external-link library pin folder-open folder chevron-right chevron-down chevron-up chevron-left search arrow-left bookmark bookmark-check book-marked book-plus check x refresh-cw image type link-2 cloud-alert list-video monitor-play play pause chess-pawn puzzle menu files download sparkles trophy trash-2 newspaper cloud-sun dollar-sign users message-circle mail globe tv volume-2 minimize-2 maximize-2 a-arrow-down a-arrow-up arrow-up-right shirt droplets wind umbrella thermometer leaf'.split(
+  'settings list-music circle-play book-open minus plus skip-back skip-forward audio-lines music-2 external-link library pin folder-open folder chevron-right chevron-down chevron-up chevron-left search arrow-left bookmark bookmark-check book-marked book-plus check x refresh-cw image type link-2 cloud-alert list-video monitor-play play pause chess-pawn puzzle menu files download sparkles trophy trash-2 newspaper cloud-sun dollar-sign users message-circle mail globe tv volume-2 minimize-2 maximize-2 a-arrow-down a-arrow-up arrow-up-right shirt droplets wind umbrella thermometer leaf pencil'.split(
     ' ',
   )
 copyFileSync('node_modules/lucide-static/LICENSE', 'static/icons-license.txt')

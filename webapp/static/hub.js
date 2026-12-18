@@ -1,4 +1,4 @@
-import { $, el, icon, staticSite, stored, store, tabList, skeletonLines, skeletonCards } from './ui.js'
+import { $, el, icon, button, staticSite, stored, store, tabList, skeletonLines, skeletonCards } from './ui.js'
 import { manutd } from './football.js'
 
 const NHATRANG = { lat: 12.2388, lon: 109.1967 }
@@ -27,12 +27,45 @@ const WORDS = [
   'kitchen', 'market', 'window', 'village', 'memory', 'kindness', 'music', 'letter', 'season', 'travel',
   'bridge', 'flower', 'coffee', 'doctor', 'sunshine', 'holiday', 'picture', 'promise', 'quiet', 'safety',
 ]
-const SHORTCUTS = [
-  ['YouTube', 'https://www.youtube.com', 'circle-play'],
-  ['Facebook', 'https://www.facebook.com', 'users'],
-  ['Zalo', 'https://chat.zalo.me', 'message-circle'],
-  ['VTV Go', 'https://vtvgo.vn', 'tv'],
+const DEFAULT_SHORTCUTS = [
+  { name: 'YouTube', href: 'https://www.youtube.com', icon: 'circle-play' },
+  { name: 'Facebook', href: 'https://www.facebook.com', icon: 'users' },
+  { name: 'Zalo', href: 'https://chat.zalo.me', icon: 'message-circle' },
+  { name: 'Daophim', href: 'https://daophim.me', icon: 'monitor-play' },
+  { name: 'VTV Go', href: 'https://vtvgo.vn', icon: 'tv' },
 ]
+const SHORTCUT_ICONS = [
+  ['globe', 'Trang web'],
+  ['circle-play', 'Video'],
+  ['monitor-play', 'Phim'],
+  ['tv', 'Truyền hình'],
+  ['users', 'Mạng xã hội'],
+  ['message-circle', 'Trò chuyện'],
+  ['newspaper', 'Tin tức'],
+  ['book-open', 'Sách'],
+  ['music-2', 'Nhạc'],
+  ['trophy', 'Thể thao'],
+  ['mail', 'Thư'],
+  ['library', 'Thư viện'],
+  ['link-2', 'Liên kết'],
+]
+const SHORTCUT_KEY = 'hub-shortcuts'
+
+function loadShortcuts() {
+  const saved = stored(SHORTCUT_KEY, null)
+  if (!Array.isArray(saved)) return DEFAULT_SHORTCUTS.map((item) => ({ ...item }))
+  return saved
+    .filter((item) => item && typeof item.name === 'string' && typeof item.href === 'string')
+    .map((item) => ({
+      name: item.name.trim(),
+      href: item.href,
+      icon: SHORTCUT_ICONS.some(([name]) => name === item.icon) ? item.icon : 'globe',
+    }))
+    .filter((item) => item.name && /^https?:\/\//.test(item.href))
+}
+let shortcuts = loadShortcuts()
+let editingShortcut = -1
+let shortcutDialog = null
 
 let loaded = false
 let newsTimer = 0
@@ -42,15 +75,87 @@ const aqiLevel = (value) => (value <= 50 ? 'good' : value <= 100 ? 'moderate' : 
 const dayNumber = () => Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000)
 
 function renderShortcuts() {
-  $('#hub-shortcuts').replaceChildren(
-    ...SHORTCUTS.map(([name, href, iconName]) => {
-      const link = el('a', 'hub-shortcut panel', icon(iconName), el('span', '', name))
-      link.href = href
-      link.target = '_blank'
-      link.rel = 'noopener'
-      return link
-    }),
-  )
+  const box = $('#hub-shortcuts')
+  const tiles = shortcuts.map((item, index) => {
+    const link = el('a', 'hub-shortcut panel', icon(item.icon), el('span', '', item.name))
+    link.href = item.href
+    link.target = '_blank'
+    link.rel = 'noopener'
+    const edit = button('square hub-shortcut-edit', () => openShortcutDialog(index), icon('pencil'))
+    edit.setAttribute('aria-label', 'Sửa lối tắt ' + item.name)
+    edit.title = 'Sửa lối tắt'
+    return el('div', 'hub-shortcut-item', link, edit)
+  })
+  const add = button('hub-shortcut panel hub-shortcut-add', () => openShortcutDialog(-1), icon('plus'), el('span', '', 'Thêm'))
+  add.setAttribute('aria-label', 'Thêm lối tắt')
+  add.title = 'Thêm lối tắt'
+  box.replaceChildren(...tiles, add)
+}
+
+function normalizeShortcutUrl(raw) {
+  let value = String(raw || '').trim()
+  if (!value) return ''
+  if (!/^[a-z][a-z\d+.-]*:/i.test(value)) value = 'https://' + value
+  try {
+    const url = new URL(value)
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : ''
+  } catch {
+    return ''
+  }
+}
+
+function openShortcutDialog(index) {
+  if (!shortcutDialog) return
+  editingShortcut = index
+  const item = index >= 0 ? shortcuts[index] : null
+  $('#shortcut-title').textContent = item ? 'Sửa lối tắt' : 'Thêm lối tắt'
+  $('#shortcut-name').value = item?.name || ''
+  $('#shortcut-url').value = item?.href || ''
+  $('#shortcut-icon').value = item?.icon || 'globe'
+  $('#shortcut-delete').hidden = !item
+  const error = $('#shortcut-error')
+  error.hidden = true
+  error.textContent = ''
+  shortcutDialog.showModal()
+  $('#shortcut-name').focus()
+}
+
+function closeShortcutDialog() {
+  shortcutDialog?.close()
+}
+
+function saveShortcut(event) {
+  event.preventDefault()
+  const name = $('#shortcut-name').value.trim()
+  const href = normalizeShortcutUrl($('#shortcut-url').value)
+  const iconName = $('#shortcut-icon').value
+  const error = $('#shortcut-error')
+  if (!name) {
+    error.textContent = 'Ông nhập tên lối tắt nhé.'
+    error.hidden = false
+    return
+  }
+  if (!href) {
+    error.textContent = 'Địa chỉ web phải bắt đầu bằng http:// hoặc https://.'
+    error.hidden = false
+    return
+  }
+  const item = { name, href, icon: SHORTCUT_ICONS.some(([key]) => key === iconName) ? iconName : 'globe' }
+  if (editingShortcut >= 0) shortcuts[editingShortcut] = item
+  else shortcuts.push(item)
+  store(SHORTCUT_KEY, shortcuts)
+  renderShortcuts()
+  closeShortcutDialog()
+}
+
+function deleteShortcut() {
+  if (editingShortcut < 0) return
+  const item = shortcuts[editingShortcut]
+  if (!confirm('Xóa lối tắt "' + item.name + '"?')) return
+  shortcuts.splice(editingShortcut, 1)
+  store(SHORTCUT_KEY, shortcuts)
+  renderShortcuts()
+  closeShortcutDialog()
 }
 
 async function loadWeather() {
@@ -310,6 +415,20 @@ export function initHub() {
     renderNews()
     $('#hub-news').children[firstNew]?.focus({ preventScroll: true })
   }
+  shortcutDialog = $('#shortcut-dialog')
+  $('#shortcut-icon').replaceChildren(
+    ...SHORTCUT_ICONS.map(([value, label]) => {
+      const option = el('option', '', label)
+      option.value = value
+      return option
+    }),
+  )
+  $('#shortcut-form').onsubmit = saveShortcut
+  $('#shortcut-close').onclick = closeShortcutDialog
+  $('#shortcut-delete').onclick = deleteShortcut
+  shortcutDialog?.addEventListener('pointerdown', (event) => {
+    if (event.target === shortcutDialog) closeShortcutDialog()
+  })
   $('#hub-news-refresh').onclick = () => loadNews()
   $('#hub-weather-refresh').onclick = () => loadWeather()
   // Refresh news, weather and football every 10 minutes while the hub is open.
