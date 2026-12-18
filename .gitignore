@@ -6,4 +6,5 @@ drive_map.json
 /*
 !/.gitignore
 !/README.md
+!/.github/
 !/webapp/
