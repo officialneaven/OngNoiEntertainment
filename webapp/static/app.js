@@ -425,8 +425,9 @@ function openResult(file) {
   }
 }
 function refreshWatching(id = '#watching') {
+  const allowed = (file) => !file.playlist || lists.some((list) => list.id === file.playlist)
   videoRail(id, openResult, (file) =>
-    file.source === 'youtube' ? art(file) : el('span', 'mini-book', icon('monitor-play')))
+    file.source === 'youtube' ? art(file) : el('span', 'mini-book', icon('monitor-play')), allowed)
 }
 function renderPlaylists() {
   $('#count').textContent = lists.length

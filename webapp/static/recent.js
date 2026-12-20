@@ -48,8 +48,9 @@ export function remember(file, seconds, duration, end = false) {
     })
     .catch(() => {})
 }
-export function videoRail(id, openResult, artwork) {
+export function videoRail(id, openResult, artwork, allowed = () => true) {
   const cards = Object.values(savedVideos)
+    .filter(allowed)
     .filter(unfinished)
     .sort((a, b) => b.updated - a.updated)
     .map((file) => ({

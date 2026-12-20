@@ -17,7 +17,7 @@ DROP_AFTER = 3
 
 
 def public(playlist, items):
-    entry = {key: playlist[key] for key in ("name", "id", "cover") if key in playlist}
+    entry = {key: playlist[key] for key in ("name", "id", "cover", "hidden") if key in playlist}
     entry["items"] = items
     return entry
 

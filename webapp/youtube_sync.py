@@ -42,8 +42,9 @@ def _public(lists: list[dict]) -> list[dict]:
                 entry["poster"] = item["poster"]
             items.append(entry)
         entry = {"name": playlist["name"], "id": playlist["id"], "items": items}
-        if "cover" in playlist:
-            entry["cover"] = playlist["cover"]
+        for key in ("cover", "hidden"):
+            if key in playlist:
+                entry[key] = playlist[key]
         result.append(entry)
     return result
 

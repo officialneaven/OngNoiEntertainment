@@ -134,11 +134,10 @@ export async function api(path, options = {}) {
   } catch {
     throw Error('Mất kết nối với máy chủ.')
   }
-  if (!response.ok) {
-    const error = await response.json().catch(() => null)
-    throw Error(typeof error?.detail === 'string' ? error.detail : 'Chưa tải được dữ liệu.')
-  }
-  return response.json()
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw Error(typeof data?.detail === 'string' ? data.detail : 'Chưa tải được dữ liệu.')
+  if (/^playlists(\?|$)/.test(path)) return data.filter((playlist) => !playlist.hidden)
+  return data
 }
 export const folder = (id) => api('drive/list?folder_id=' + encodeURIComponent(id))
 export function retry(target, error, action) {
