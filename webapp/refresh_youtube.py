@@ -11,7 +11,9 @@ import refresh_playlists
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static" / "youtube.json"
 LOG = BASE / "docs" / "youtube-refresh.log"
+MISSES = BASE / "playlist-misses.json"
 KEEP_LINES = 300
+DROP_AFTER = 3
 
 
 def public(playlist, items):
@@ -20,25 +22,48 @@ def public(playlist, items):
     return entry
 
 
-def fetch():
-    """Read every playlist in static/youtube.json again. Return (old, new, changed, missing)."""
+def load_misses():
+    if not MISSES.exists():
+        return {}
+    try:
+        return {key: int(value) for key, value in json.loads(MISSES.read_text(encoding="utf-8")).items()}
+    except (ValueError, TypeError, OSError):
+        return {}
+
+
+def save_misses(misses):
+    text = json.dumps(misses, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    MISSES.write_text(text, encoding="utf-8")
+
+
+def fetch(misses):
+    """Read every playlist again. Return (old, new, changed, missing, dropped)."""
     current = json.loads(STATIC.read_text(encoding="utf-8"))
     updated = []
     changed = 0
     missing = []
+    dropped = []
     with httpx.Client(timeout=30) as client:
         for playlist in current:
+            playlist_id = playlist.get("id", "?")
             try:
                 tracks = refresh_playlists.tracks(playlist, client)
             except httpx.HTTPStatusError as error:
                 if error.response.status_code != 404:
                     raise
-                # A playlist deleted or made private on YouTube: keep the old data.
-                missing.append(playlist.get("id", "?"))
+                # A playlist deleted or made private on YouTube.
+                count = misses.get(playlist_id, 0) + 1
+                if count >= DROP_AFTER:
+                    misses.pop(playlist_id, None)
+                    dropped.append(f"{playlist.get('name', '?')} ({playlist_id})")
+                    continue
+                misses[playlist_id] = count
+                missing.append(f"{playlist_id} lần {count}/{DROP_AFTER}")
                 updated.append(public(playlist, playlist.get("items", [])))
                 continue
+            misses.pop(playlist_id, None)
             if not tracks:
-                raise RuntimeError("Danh sách phát rỗng: " + playlist.get("id", "?"))
+                raise RuntimeError("Danh sách phát rỗng: " + playlist_id)
             items = [
                 {key: item[key] for key in ("id", "title", "poster") if key in item}
                 for item in tracks
@@ -46,7 +71,7 @@ def fetch():
             if items != playlist.get("items"):
                 changed += 1
             updated.append(public(playlist, items))
-    return current, updated, changed, missing
+    return current, updated, changed, missing, dropped
 
 
 def write_log(line):
@@ -58,8 +83,9 @@ def write_log(line):
 
 def main():
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    misses = load_misses()
     try:
-        current, updated, changed, missing = fetch()
+        current, updated, changed, missing, dropped = fetch(misses)
         total = sum(len(playlist["items"]) for playlist in updated)
         if updated != current:
             temp = STATIC.with_suffix(".tmp")
@@ -71,6 +97,9 @@ def main():
         line = f"{stamp} OK: {len(updated)} playlist, {total} video, {changed} playlist đổi, {result}"
         if missing:
             line += "; không đọc được (404, giữ dữ liệu cũ): " + ", ".join(missing)
+        if dropped:
+            line += f"; đã bỏ sau {DROP_AFTER} lần 404: " + ", ".join(dropped)
+        save_misses(misses)
         print(line)
         write_log(line)
         return 0
