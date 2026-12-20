@@ -1,3 +1,4 @@
 2026-12-18 08:33 UTC LỖI: HTTPStatusError: Client error '404 Not Found' for url 'https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=PLL_93QkriZ8w&maxResults=50&fields=nextPageToken%2Citems%28snippet%28title%2CresourceId%2FvideoId%29%29'
 For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404
 2026-12-18 08:34 UTC OK: 21 playlist, 160 video, 12 playlist đổi, đã ghi static/youtube.json; không đọc được (404, giữ dữ liệu cũ): PLL_93QkriZ8w, PLGsLNz7YKenA, PLTRYTnpQh4so
+2026-12-20 07:08 UTC OK: 21 playlist, 160 video, 0 playlist đổi, không đổi; không đọc được (404, giữ dữ liệu cũ): PLL_93QkriZ8w, PLGsLNz7YKenA, PLTRYTnpQh4so
