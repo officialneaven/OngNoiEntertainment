@@ -20,7 +20,8 @@ def book(**overrides):
 
 class CatalogTest(unittest.TestCase):
     def setUp(self):
-        sample = json.loads((c.BASE / "playlists.example.json").read_text(encoding="utf8"))
+        sample = [p for p in json.loads((c.BASE / "playlists.example.json").read_text(encoding="utf8"))
+                  if not p.get("hidden")]
         self.enterContext(patch.object(c, "playlists", return_value=sample))
         for name, value in {"_metadata": {}, "_index": {}, "_cache": {}, "_access": None,
                             "_family": {}, "_family_running": False, "_family_partial": False, "_family_refresh": 0,

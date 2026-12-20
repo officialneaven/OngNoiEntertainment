@@ -13,6 +13,7 @@ from queue import Empty, Queue
 from threading import Lock, RLock, Thread
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,7 +25,7 @@ import events
 import hub
 import youtube_sync
 from chapters import chapters
-from reader import forget_book, read_page
+from reader import forget_book, read_page, speech_page, speech_text
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.getenv("ONG_DATA_DIR", str(ROOT)))
@@ -37,9 +38,14 @@ cache_lock = RLock()
 raw_cache = OrderedDict()
 page_cache = OrderedDict()
 chapter_cache = OrderedDict()
+speech_cache = OrderedDict()
 RAW_CACHE_LIMIT = 2
 PAGE_CACHE_LIMIT = 24
 CHAPTER_CACHE_LIMIT = 24
+SPEECH_CACHE_LIMIT = 12
+TTS_URL = os.getenv("ONG_TTS_URL", "http://127.0.0.1:8013").rstrip("/")
+VOICE_CACHE_SECONDS = 600
+voice_cache = {}
 lan_password = os.getenv("ONG_LAN_PASSWORD")
 TUNNEL_HOST = re.compile(r"^[a-z0-9-]+\.trycloudflare\.com$")
 
@@ -150,7 +156,7 @@ def sync_cache_revision(file_id, revision):
         cached = raw_cache.get(file_id)
         if cached and cached[0] != revision:
             stale_raw = raw_cache.pop(file_id)[1]
-        for cache in (page_cache, chapter_cache):
+        for cache in (page_cache, chapter_cache, speech_cache):
             for key in list(cache):
                 if key[0] == file_id and key[1] != revision:
                     cache.pop(key, None)
@@ -221,7 +227,7 @@ def clear_file_cache(file_id):
         entry = raw_cache.pop(file_id, None)
         if entry:
             raw = entry[1]
-        for cache in (page_cache, chapter_cache):
+        for cache in (page_cache, chapter_cache, speech_cache):
             for key in list(cache):
                 if key[0] == file_id:
                     cache.pop(key, None)
@@ -250,9 +256,8 @@ def shortcut(raw):
     return None
 
 
-@app.get("/api/drive/file/{file_id}/chapters")
-def chapter_list(file_id: str):
-    meta = catalog.get_file(file_id)
+def chapter_rows(file_id: str, meta=None):
+    meta = meta or catalog.get_file(file_id)
     revision = revision_of(meta)
     sync_cache_revision(file_id, revision)
     key = (file_id, revision)
@@ -265,6 +270,11 @@ def chapter_list(file_id: str):
     result = chapters(raw, name)
     cache_result(chapter_cache, key, name, result, CHAPTER_CACHE_LIMIT)
     return result
+
+
+@app.get("/api/drive/file/{file_id}/chapters")
+def chapter_list(file_id: str):
+    return chapter_rows(file_id)
 
 
 @app.get("/api/drive/file/{file_id}/read")
@@ -285,6 +295,98 @@ def read(file_id: str, page: int = Query(0, ge=0), original: bool = False):
         result = read_page(raw, name, page, original)
     cache_result(page_cache, key, name, result, PAGE_CACHE_LIMIT)
     return result
+
+
+@app.get("/api/drive/file/{file_id}/speech")
+def speech(file_id: str, chapter: int = Query(0, ge=0), page: int = Query(0, ge=0)):
+    meta = catalog.get_file(file_id)
+    revision = revision_of(meta)
+    sync_cache_revision(file_id, revision)
+    key = (file_id, revision, chapter, page)
+    with cache_lock:
+        cached = speech_cache.get(key)
+        if cached:
+            speech_cache.move_to_end(key)
+            return cached[1]
+    raw, name, revision = book_source(file_id, meta)
+    rows = chapter_rows(file_id, meta)
+    if rows:
+        if chapter >= len(rows):
+            raise HTTPException(404, "Không tìm thấy chương.")
+        row = rows[chapter]
+        cut = speech_text(raw, name, rows, chapter)
+        result = {"chapter": chapter, "label": row.get("label", ""), "title": row.get("title", ""),
+                  "number": row.get("number"), "text": cut.get("text", ""),
+                  "page": cut.get("page", row["page"]), "pages": cut.get("pages"),
+                  "next": chapter + 1 if chapter + 1 < len(rows) else None}
+        if cut.get("type") != "text":
+            result["reason"] = cut.get("reason", "invalid")
+    else:
+        sheet = speech_page(raw, name, page)
+        result = {"chapter": None, "label": "", "title": "", "number": None,
+                  "text": sheet.get("text", ""), "page": sheet.get("page", page),
+                  "pages": sheet.get("pages"), "next": None}
+        if sheet.get("type") != "text":
+            result["reason"] = sheet.get("reason", "invalid")
+    cache_result(speech_cache, key, name, result, SPEECH_CACHE_LIMIT)
+    return result
+
+
+@app.get("/api/tts/voices")
+async def tts_voices():
+    """Giọng VieNeu do dịch vụ cục bộ cung cấp. Danh sách rỗng khi dịch vụ chưa bật."""
+    with cache_lock:
+        cached = voice_cache.get("value")
+        if cached and time.time() - voice_cache.get("at", 0) < VOICE_CACHE_SECONDS:
+            return cached
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=1.5)) as client:
+            response = await client.get(TTS_URL + "/voices")
+            response.raise_for_status()
+            result = response.json()
+        if not isinstance(result, dict) or not isinstance(result.get("voices"), list):
+            raise ValueError
+    except Exception:
+        return {"default": "", "voices": []}
+    with cache_lock:
+        voice_cache["value"] = result
+        voice_cache["at"] = time.time()
+    return result
+
+
+class Speech(BaseModel):
+    text: str = Field(min_length=1, max_length=600)
+    voice: str = Field(default="", max_length=80)
+
+
+@app.post("/api/tts/speak")
+async def tts_speak(body: Speech):
+    """Chuyển tiếp âm thanh PCM 16-bit 48 kHz từ dịch vụ VieNeu về trình duyệt."""
+    client = httpx.AsyncClient(timeout=httpx.Timeout(180, connect=2.0))
+    try:
+        request = client.build_request("POST", TTS_URL + "/stream", json=body.model_dump())
+        upstream = await client.send(request, stream=True)
+    except Exception:
+        await client.aclose()
+        raise HTTPException(503, "Dịch vụ giọng đọc VieNeu chưa bật.")
+    if upstream.status_code != 200:
+        await upstream.aclose()
+        await client.aclose()
+        raise HTTPException(502, "Dịch vụ giọng đọc báo lỗi.")
+
+    async def relay():
+        try:
+            async for chunk in upstream.aiter_raw():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        relay(),
+        media_type="application/octet-stream",
+        headers={"X-Sample-Rate": "48000"},
+    )
 
 
 def load(table):
@@ -323,6 +425,8 @@ class Progress(BaseModel):
     offset: float = Field(default=0, ge=0, le=1)
     continuous: bool = False
     original: bool = False
+    speechChapter: int | None = Field(default=None, ge=0, le=100_000)
+    speechSentence: int = Field(default=0, ge=0, le=1_000_000)
 
 
 @app.get("/api/progress")

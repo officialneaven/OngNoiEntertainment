@@ -46,6 +46,56 @@ class ApplicationTest(unittest.TestCase):
         self.assertEqual(self.client.get('/',headers={'Host':'example.org'}).status_code,403)
         self.assertEqual(self.client.get('/token.json').status_code,404)
 
+    def test_speech_chapter_text(self):
+        raw = "Chương 1\nMở đầu.\nChương 2\nGiữa bài.\nChương 3\nKết thúc.".encode("utf-8")
+        book = dict(self.book, id="speech_mid", name="Truyện.txt")
+        with patch("catalog.get_file", return_value=book), patch("catalog.download", return_value=raw):
+            rows = self.client.get("/api/drive/file/speech_mid/chapters").json()
+            self.assertEqual([row["label"] for row in rows], ["Chương I", "Chương II", "Chương III"])
+            middle = self.client.get("/api/drive/file/speech_mid/speech", params={"chapter": 1}).json()
+            last = self.client.get("/api/drive/file/speech_mid/speech", params={"chapter": 2}).json()
+            self.assertEqual(self.client.get("/api/drive/file/speech_mid/speech", params={"chapter": 3}).status_code, 404)
+        self.assertEqual((middle["chapter"], middle["label"], middle["next"]), (1, "Chương II", 2))
+        self.assertEqual(middle["text"], "Chương 2\nGiữa bài.")
+        self.assertEqual(last["text"], "Chương 3\nKết thúc.")
+        self.assertIsNone(last["next"])
+
+    def test_speech_stops_before_next_chapter(self):
+        raw = ("Chương 1\n" + "Một hai ba bốn. " * 600 + "\nChương 2\nNội dung sau.\n").encode("utf-8")
+        book = dict(self.book, id="speech_long", name="Dài.txt")
+        with patch("catalog.get_file", return_value=book), patch("catalog.download", return_value=raw):
+            self.assertGreater(self.client.get("/api/drive/file/speech_long/read").json()["pages"], 1)
+            first = self.client.get("/api/drive/file/speech_long/speech", params={"chapter": 0}).json()
+            second = self.client.get("/api/drive/file/speech_long/speech", params={"chapter": 1}).json()
+        self.assertIn("Một hai ba bốn.", first["text"])
+        self.assertNotIn("Chương 2", first["text"])
+        self.assertEqual(first["next"], 1)
+        self.assertTrue(second["text"].startswith("Chương 2"))
+        self.assertNotIn("Một hai ba bốn.", second["text"])
+
+    def test_speech_without_chapter_list(self):
+        raw = "Sách chưa có mục lục. Đây là trang thứ nhất.".encode("utf-8")
+        book = dict(self.book, id="speech_plain", name="Ngắn.txt")
+        with patch("catalog.get_file", return_value=book), patch("catalog.download", return_value=raw):
+            self.assertEqual(self.client.get("/api/drive/file/speech_plain/chapters").json(), [])
+            page = self.client.get("/api/drive/file/speech_plain/speech").json()
+        self.assertIsNone(page["chapter"])
+        self.assertIsNone(page["next"])
+        self.assertEqual(page["text"], raw.decode("utf-8"))
+        self.assertEqual(page["page"], 0)
+
+    def test_speech_position_is_saved(self):
+        mark = dict(self.mark, speechChapter=3, speechSentence=12)
+        self.client.post('/api/progress', json=mark).raise_for_status()
+        stored = self.client.get('/api/progress').json()[mark['key']]
+        self.assertEqual((stored['speechChapter'], stored['speechSentence']), (3, 12))
+        old = dict(self.mark, key='book_old_book')
+        self.client.post('/api/progress', json=old).raise_for_status()
+        stored = self.client.get('/api/progress').json()[old['key']]
+        self.assertEqual((stored['speechChapter'], stored['speechSentence']), (None, 0))
+        for invalid in [dict(speechChapter=-1), dict(speechSentence=-1)]:
+            self.assertEqual(self.client.post('/api/progress', json={**mark, **invalid}).status_code, 422)
+
     def test_local_network_login(self):
         with patch.object(main, 'lan_password', 'example'):
             self.assertEqual(self.client.get('/api/sources').status_code,401)

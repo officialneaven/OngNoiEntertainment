@@ -1,4 +1,4 @@
-import { $, api, button, el, retry } from './ui.js'
+import { $, api, button, el, icon, retry } from './ui.js'
 import { offset, restore, updateStream } from './stream.js'
 
 const panel = $('#contents'),
@@ -13,6 +13,7 @@ let items = [],
   active = -1,
   current,
   go,
+  hear,
   page,
   targets = [],
   nodes = []
@@ -56,6 +57,15 @@ function pick(index) {
 }
 $('#prev-chapter').onclick = () => pick(active - 1)
 $('#next-chapter').onclick = () => pick(active + 1)
+function listenChapter(index) {
+  if (small.matches) show(false)
+  filter.value = ''
+  search()
+  hear?.(index)
+}
+export function chapterState() {
+  return { items, active }
+}
 function search() {
   const term = clean(filter.value.trim())
   let count = 0
@@ -141,10 +151,11 @@ export function clearChapters() {
   toggle.hidden = false
   show(!small.matches)
 }
-export async function indexBook(file, onJump) {
+export async function indexBook(file, onJump, onListen) {
   if (current === file) return
   current = file
   go = onJump
+  hear = onListen
   try {
     const data = await api('drive/file/' + file.id + '/chapters')
     if (current !== file) return
@@ -165,7 +176,11 @@ export async function indexBook(file, onJump) {
       btn.append(heading)
       if (row.title) btn.append(el('span', '', row.title))
       btn.dataset.key = clean([row.label, row.title].join(' '))
-      return btn
+      const speaker = button('chapter-hear outline square', () => listenChapter(i), icon('volume-2'))
+      const label = 'Nghe ' + ([row.label, row.title].filter(Boolean).join(' ') || 'mục ' + (i + 1))
+      speaker.setAttribute('aria-label', label)
+      speaker.title = label
+      return el('div', 'chapter-row', btn, speaker)
     })
     const empty = el('p', 'status', 'Không tìm thấy chương.')
     empty.id = 'no-chapter'

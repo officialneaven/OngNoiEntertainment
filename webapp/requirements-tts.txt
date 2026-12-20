@@ -1,0 +1,2 @@
+vieneu==3.8.8
+tokenizers<1

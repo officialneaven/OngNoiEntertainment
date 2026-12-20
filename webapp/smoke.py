@@ -18,7 +18,8 @@ def smoke(base):
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_default_timeout(45000)
         page.goto(base, wait_until='domcontentloaded')
-        expect(page.locator('#playlists button')).to_have_count(len(main.catalog.playlists()))
+        visible = [p for p in main.catalog.playlists() if not p.get('hidden')]
+        expect(page.locator('#playlists button')).to_have_count(len(visible))
         page.click('.poster')
         expect(page.locator('#stage iframe')).to_have_count(1)
         page.click('#next')

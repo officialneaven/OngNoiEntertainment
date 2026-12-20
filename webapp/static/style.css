@@ -1678,9 +1678,23 @@ footer {
   font-weight: var(--weight-bold);
   justify-content: space-between;
 }
-.chapter[aria-current] {
+.chapter-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+.chapter-row .chapter {
+  flex: 1;
+  min-width: 0;
+}
+.chapter-row[aria-current] .chapter {
   background: var(--color-selected);
   box-shadow: inset var(--space-1) 0 var(--color-accent);
+}
+.chapter-hear {
+  flex: none;
+  align-self: center;
+  color: var(--color-accent);
 }
 .chapter-heading {
   font-weight: var(--weight-bold);
@@ -3608,4 +3622,76 @@ time.football-row-score,
 #saved,
 #total {
   font-size: var(--font-timing);
+}
+/* Nghe đọc truyện (TTS) */
+mark.tts-now {
+  background: #ffe58a;
+  color: inherit;
+  border-radius: 0.2em;
+  box-shadow: 0 0 0 0.08em #ffe58a;
+}
+mark.tts-word {
+  background: #f0a92e;
+  color: #1c1300;
+  border-radius: 0.2em;
+  box-shadow: 0 0 0 0.08em #f0a92e;
+}
+#listen-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--pad-badge);
+  background: var(--color-surface);
+  border-top: var(--border) solid var(--color-line);
+}
+#listen-bar[hidden] {
+  display: none;
+}
+#listen-bar label {
+  color: var(--color-secondary);
+  font-size: var(--font-timing);
+}
+#listen-bar select {
+  max-width: 14rem;
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-5) var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-timing);
+}
+#listen-bar #listen-voice {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+#speak-selection {
+  position: absolute;
+  z-index: var(--z-float);
+  box-shadow: var(--play-shadow);
+}
+@container reader (width < 41rem) {
+  #listen-bar {
+    gap: var(--space-1);
+    padding: var(--pad-xs) var(--space-2);
+  }
+  #listen-bar label {
+    display: none;
+  }
+  #listen-bar .square {
+    width: var(--touch);
+    padding: var(--pad-none);
+  }
+  #listen-bar #listen-voice {
+    flex: 1 1 6rem;
+  }
+}
+@container reader-shell (width < 27rem) {
+  .tools #listen {
+    width: var(--touch);
+    padding: var(--pad-none);
+    justify-content: center;
+  }
+  .tools #listen span {
+    display: none;
+  }
 }

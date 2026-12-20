@@ -2,6 +2,7 @@
 
 import base64
 from collections import OrderedDict
+import re
 from html.parser import HTMLParser
 from io import BytesIO
 import struct
@@ -234,3 +235,68 @@ def read_page(raw: bytes, name: str, page: int, original: bool = False) -> dict:
             # Corrupt or unsupported documents have many native exception types.
             # Expose no parser details, names or paths to the browser.
             return {"type": "fallback", "reason": "invalid"}
+
+
+_PAGE_NUMBER = re.compile(r"(?:trang\s*)?\d{1,4}", re.I)
+
+
+def _speech_clean(text: str) -> str:
+    lines = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = " ".join(line.split())
+        if line and not _PAGE_NUMBER.fullmatch(line):
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def speech_text(raw: bytes, name: str, rows: list[dict], index: int) -> dict:
+    """Return the speech text from one chapter heading up to the next heading."""
+    extension = name.rpartition(".")[2].lower()
+    kind = _ALIASES.get(extension, extension)
+    if kind not in _FORMATS:
+        return {"type": "fallback", "reason": "unsupported"}
+    if len(raw) > _MAX_BOOK:
+        return {"type": "fallback", "reason": "too_large"}
+    with _LOCK:
+        try:
+            book = _open(raw, kind)
+            count = len(book)
+            if not count:
+                raise ValueError("Empty book")
+            row = rows[index]
+            following = rows[index + 1] if index + 1 < len(rows) else None
+            first = max(0, min(row["page"], count - 1))
+            start = max(0, row.get("start", 0))
+            if following and following["page"] == row["page"]:
+                pages = [first]
+                stop = max(start, following.get("start", 0))
+            else:
+                pages = list(range(first, min(following["page"], count) if following else count))
+                stop = None
+            parts = []
+            for offset, page in enumerate(pages):
+                text = book[page] if kind in _TEXT_FORMATS else _page_text(book[page])
+                if offset == 0:
+                    text = text[start:stop] if stop is not None else text[start:]
+                cleaned = _speech_clean(text)
+                if cleaned:
+                    parts.append(cleaned)
+            return {"type": "text", "text": "\n".join(parts), "page": first,
+                    "start": start, "pages": count}
+        except PermissionError:
+            return {"type": "fallback", "reason": "encrypted"}
+        except _TooLarge:
+            return {"type": "fallback", "reason": "too_large"}
+        except Exception:
+            return {"type": "fallback", "reason": "invalid"}
+
+
+def speech_page(raw: bytes, name: str, page: int) -> dict:
+    """Return one page of speech text for a book without a chapter list."""
+    result = read_page(raw, name, page)
+    if result.get("type") != "text":
+        return {"type": result.get("type", "fallback"), "text": "",
+                "page": result.get("page", 0), "pages": result.get("pages", 0),
+                "reason": result.get("reason", "invalid")}
+    return {"type": "text", "text": _speech_clean(result["text"]),
+            "page": result["page"], "pages": result["pages"]}

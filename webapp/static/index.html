@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="/static/fonts.css" />
     <link rel="stylesheet" href="/static/tokens.css" />
     <link rel="stylesheet" href="/static/style.css" />
-    <script type="module" src="/static/app.js"></script>
+    <script type="module" src="/static/app.js?v=4"></script>
   </head>
   <body>
     <header id="header">
@@ -263,6 +263,7 @@
             <i data-icon="menu"></i><span>Mục lục</span>
           </button>
           <h1 id="book-title"></h1>
+          <button class="outline" id="listen" aria-label="Nghe đọc truyện" aria-pressed="false"><i data-icon="volume-2"></i><span>Nghe</span></button>
         </div>
         <div class="scale">
           <button id="decrease" aria-label="Thu nhỏ trang sách" title="Thu nhỏ trang sách"><i data-icon="a-arrow-down"></i></button>
@@ -296,6 +297,21 @@
         </aside>
         <div id="reading-column">
           <div id="paper" tabindex="0" aria-label="Nội dung trang"></div>
+          <div id="listen-bar" hidden>
+            <button id="listen-toggle" class="outline square" aria-label="Tạm dừng đọc"></button>
+            <button id="listen-stop" class="outline square" aria-label="Dừng đọc"><i data-icon="x"></i></button>
+            <button id="listen-here" class="outline" title="Đọc từ chỗ đang xem">Đọc từ đây</button>
+            <label for="listen-rate">Tốc độ</label>
+            <select id="listen-rate">
+              <option value="0.8">0,8×</option>
+              <option value="1">1×</option>
+              <option value="1.2">1,2×</option>
+              <option value="1.4">1,4×</option>
+              <option value="1.6">1,6×</option>
+            </select>
+            <label for="listen-voice">Giọng</label>
+            <select id="listen-voice"></select>
+          </div>
           <footer>
             <div id="saved" role="status"></div>
             <div id="pager">
@@ -319,6 +335,7 @@
             </div>
           </footer>
         </div>
+        <button id="speak-selection" class="primary" hidden>Đọc đoạn này</button>
       </div>
     </section>
     <dialog id="settings-dialog" aria-labelledby="settings-title">
