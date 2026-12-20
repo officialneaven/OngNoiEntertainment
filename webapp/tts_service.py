@@ -10,6 +10,7 @@ Chạy (hoặc bấm webapp/run-tts.bat):
 App chính gọi dịch vụ này qua /api/tts/*. Dịch vụ tắt thì app dùng giọng trình duyệt.
 """
 import os
+from pathlib import Path
 from threading import Lock
 
 import numpy as np
@@ -26,12 +27,24 @@ _voice_names = None
 _lock = Lock()
 
 
+_HERE = Path(__file__).resolve().parent
+_MODEL_DIR = _HERE / "models" / "vieneu"
+_CODEC_DIR = _HERE / "models" / "codec"
+_ONNX_DIR = _MODEL_DIR / "onnx_update"
+
+
 def engine():
     global _engine
     if _engine is None:
         from vieneu import Vieneu
+        kwargs = {"precision": os.getenv("VIENEU_PRECISION", "fp32")}
+        if _MODEL_DIR.is_dir() and _ONNX_DIR.is_dir():
+            kwargs["backbone_repo"] = str(_MODEL_DIR)
+            kwargs["onnx_dir"] = str(_ONNX_DIR)
+        if _CODEC_DIR.is_dir():
+            kwargs["codec_dir"] = str(_CODEC_DIR)
         try:
-            _engine = Vieneu(precision=os.getenv("VIENEU_PRECISION", "fp32"))
+            _engine = Vieneu(**kwargs)
         except Exception:
             _engine = Vieneu()
     return _engine

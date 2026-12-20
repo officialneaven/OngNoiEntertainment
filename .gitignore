@@ -8,3 +8,4 @@ drive_map.json
 !/README.md
 !/.github/
 !/webapp/
+!/.gitattributes
