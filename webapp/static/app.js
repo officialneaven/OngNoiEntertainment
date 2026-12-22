@@ -1,5 +1,5 @@
 import { $, all, button, icon, stored, store, api, folder, el, retry, selected, collapse, staticSite, skeletonRows, skeletonLines } from './ui.js'
-import { marks, syncMarks } from './reader.js'
+import { marks, syncMarks, refreshVoices } from './reader.js'
 import { savedVideos, syncVideo, remember, startTime, timeLabel, videoRail } from './recent.js'
 import { setupSearch } from './search.js'
 import { showBooks, resumeBook } from './books.js'
@@ -520,13 +520,57 @@ async function showBackup(path) {
     if (ticket === driveRequest) retry(list, e, () => showBackup(path))
   }
 }
+let watchdogTicket = 0
+async function runWatchdog() {
+  const ticket = ++watchdogTicket
+  const appDot = $('#wd-app')
+  if (appDot) appDot.className = 'watchdog-dot green'
+  const ttsDot = $('#wd-tts')
+  if (ttsDot) {
+    ttsDot.className = 'watchdog-dot'
+    try {
+      // Bỏ qua cache 10 phút để phát hiện dịch vụ giọng đọc vừa tắt/bật.
+      const r = await fetch('/api/tts/voices?probe=1', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
+      })
+      const data = r.ok ? await r.json() : null
+      if (ticket === watchdogTicket && ttsDot) {
+        const ready = Array.isArray(data?.voices) && data.voices.length > 0
+        ttsDot.className = ready ? 'watchdog-dot green' : 'watchdog-dot red'
+      }
+    } catch {
+      if (ticket === watchdogTicket && ttsDot) ttsDot.className = 'watchdog-dot red'
+    }
+  }
+  const engDot = $('#wd-engine')
+  if (engDot) {
+    engDot.className = 'watchdog-dot'
+    try {
+      const r = await fetch('/api/xiangqi/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fen: 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1', movetime: 100 }),
+        signal: AbortSignal.timeout(20000),
+      })
+      if (ticket === watchdogTicket && engDot) engDot.className = r.ok ? 'watchdog-dot green' : 'watchdog-dot red'
+    } catch {
+      if (ticket === watchdogTicket && engDot) engDot.className = 'watchdog-dot red'
+    }
+  }
+}
 $('#settings-open').onclick = () => {
   $('#play-options').hidden = !current || $('#videos').hidden
   $('#settings-name').textContent = current?.items[track]?.title || ''
   $('#use-backup').checked = stored('useBackup', true)
   settings.showModal()
-  if (!staticSite) refreshBookCache()
+  if (!staticSite) {
+    refreshBookCache()
+    refreshVoices()
+  }
+  runWatchdog()
 }
+$('#watchdog-check').onclick = () => runWatchdog()
 $('#reader-settings').onclick = () => $('#settings-open').click()
 async function refreshBookCache() {
   const list = $('#book-cache-list')

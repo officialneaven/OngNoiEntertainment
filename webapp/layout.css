@@ -2154,7 +2154,7 @@ footer {
   flex-direction: column;
   justify-content: center;
   gap: var(--space-1);
-  padding: var(--pad-sm);
+  padding: var(--pad-item);
   line-height: var(--font-card-line);
   min-width: 0;
 }

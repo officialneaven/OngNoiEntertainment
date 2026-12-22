@@ -1,0 +1,53 @@
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: var(--color-bg, #fff);
+}
+
+#splash img {
+  width: 64px;
+  height: 64px;
+}
+
+#splash p {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--color-secondary, #666);
+}
+
+#splash .splash-track {
+  width: 240px;
+  height: 6px;
+  background: #eee;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+#splash-bar {
+  width: 0%;
+  height: 100%;
+  background: #333;
+  border-radius: 3px;
+  transition: width 0.3s;
+}
+
+#splash #splash-time {
+  font-size: 0.85rem;
+  color: #999;
+}
+
+#splash-skip {
+  margin-top: 1rem;
+  padding: 0.5rem 1.5rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #f5f5f5;
+  cursor: pointer;
+  font-size: 0.9rem;
+}

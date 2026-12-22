@@ -333,14 +333,16 @@ def speech(file_id: str, chapter: int = Query(0, ge=0), page: int = Query(0, ge=
 
 
 @app.get("/api/tts/voices")
-async def tts_voices():
+async def tts_voices(probe: bool = False):
     """Giọng VieNeu do dịch vụ cục bộ cung cấp. Danh sách rỗng khi dịch vụ chưa bật."""
-    with cache_lock:
-        cached = voice_cache.get("value")
-        if cached and time.time() - voice_cache.get("at", 0) < VOICE_CACHE_SECONDS:
-            return cached
+    if not probe:
+        with cache_lock:
+            cached = voice_cache.get("value")
+            if cached and time.time() - voice_cache.get("at", 0) < VOICE_CACHE_SECONDS:
+                return cached
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=1.5)) as client:
+        timeout = httpx.Timeout(90, connect=1.5) if not probe else httpx.Timeout(8, connect=1.5)
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.get(TTS_URL + "/voices")
             response.raise_for_status()
             result = response.json()

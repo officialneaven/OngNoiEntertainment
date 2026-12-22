@@ -7,16 +7,27 @@
     <link rel="icon" href="/static/mark.svg" />
     <link rel="stylesheet" href="/static/fonts.css" />
     <link rel="stylesheet" href="/static/tokens.css" />
+    <link rel="stylesheet" href="/static/splash.css" />
     <link rel="stylesheet" href="/static/style.css" />
     <script type="module" src="/static/app.js?v=4"></script>
   </head>
   <body>
+    <div id="splash">
+      <img src="/static/mark.svg" alt="" />
+      <p>Đang tải giọng đọc và máy cờ…</p>
+      <div class="splash-track">
+        <div id="splash-bar"></div>
+      </div>
+      <p id="splash-time">0s</p>
+      <button id="splash-skip" type="button">Bỏ qua</button>
+    </div>
+    <script defer src="/static/splash.js"></script>
     <header id="header">
       <div class="shell bar">
         <div class="brand"><img src="/static/mark.svg" alt="" /><span>Góc của Ông</span></div>
         <nav aria-label="Chức năng chính">
           <button id="hub-tab" aria-pressed="true"><i data-icon="sparkles"></i>Bản tin</button>
-          <button id="video-tab" aria-pressed="false"><i data-icon="circle-play"></i>Video</button>
+          <button id="video-tab" aria-pressed="false">Video</button>
           <button id="book-tab" aria-pressed="false"><i data-icon="book-open"></i>Sách</button>
           <button id="xiangqi-tab" aria-pressed="false"><i data-icon="chess-pawn"></i><span>Cờ<span class="nav-detail"> tướng</span></span></button>
           <button id="football-tab" aria-pressed="false"><i data-icon="trophy"></i><span>Bóng<span class="nav-detail"> đá</span></span></button>
@@ -297,24 +308,11 @@
         </aside>
         <div id="reading-column">
           <div id="paper" tabindex="0" aria-label="Nội dung trang"></div>
-          <div id="listen-bar" hidden>
-            <button id="listen-toggle" class="outline square" aria-label="Tạm dừng đọc"></button>
-            <button id="listen-stop" class="outline square" aria-label="Dừng đọc"><i data-icon="x"></i></button>
-            <button id="listen-here" class="outline" title="Đọc từ chỗ đang xem">Đọc từ đây</button>
-            <label for="listen-rate">Tốc độ</label>
-            <select id="listen-rate">
-              <option value="0.8">0,8×</option>
-              <option value="1">1×</option>
-              <option value="1.2">1,2×</option>
-              <option value="1.4">1,4×</option>
-              <option value="1.6">1,6×</option>
-            </select>
-            <label for="listen-voice">Giọng</label>
-            <select id="listen-voice"></select>
-          </div>
           <footer>
             <div id="saved" role="status"></div>
             <div id="pager">
+              <button id="listen-toggle" class="outline square" aria-label="Tạm dừng đọc" hidden></button>
+              <button id="listen-stop" class="outline square" aria-label="Dừng đọc" hidden><i data-icon="x"></i></button>
               <button id="prev-page" class="outline" aria-label="Trang trước">
                 <i data-icon="chevron-left"></i><span>Trang trước</span>
               </button>
@@ -332,6 +330,16 @@
               <button id="next-page" class="primary" aria-label="Trang sau">
                 <span>Trang sau</span><i data-icon="chevron-right"></i>
               </button>
+              <label for="listen-rate" id="listen-rate-label" hidden>Tốc độ</label>
+              <select id="listen-rate" hidden>
+                <option value="0.8">0,8×</option>
+                <option value="1">1×</option>
+                <option value="1.2">1,2×</option>
+                <option value="1.4">1,4×</option>
+                <option value="1.6">1,6×</option>
+              </select>
+              <label for="listen-voice" id="listen-voice-label" hidden>Giọng</label>
+              <select id="listen-voice" hidden></select>
             </div>
           </footer>
         </div>
@@ -355,6 +363,25 @@
           <i data-icon="chevron-down"></i>
         </div>
       </div>
+      <section id="voice-setting">
+        <h3>Giọng đọc</h3>
+        <div class="setting-row text-setting">
+          <label for="settings-voice">Chọn giọng</label>
+          <div class="select-field">
+            <select id="settings-voice">
+              <option value="">Mặc định</option>
+            </select>
+            <i data-icon="chevron-down"></i>
+          </div>
+        </div>
+      </section>
+      <section id="watchdog">
+        <h3>Trạng thái dịch vụ</h3>
+        <div class="watchdog-row"><span>App server</span><span class="watchdog-dot green" id="wd-app">●</span></div>
+        <div class="watchdog-row"><span>Giọng đọc (TTS)</span><span class="watchdog-dot" id="wd-tts">●</span></div>
+        <div class="watchdog-row"><span>Cờ tướng (engine)</span><span class="watchdog-dot" id="wd-engine">●</span></div>
+        <button class="outline" id="watchdog-check">Kiểm tra lại</button>
+      </section>
       <section id="device-sync" hidden>
         <h3>Đồng bộ Google Drive</h3>
         <p id="sync-status" role="status">Đang kết nối…</p>

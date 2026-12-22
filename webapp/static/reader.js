@@ -90,7 +90,7 @@ function save() {
   })
 }
 // --- Nghe đọc (Web Speech API) ---
-const listenBar = $('#listen-bar')
+const listenBar = $('#pager')
 const listenButton = $('#listen')
 const selectionButton = $('#speak-selection')
 const voiceKey = 'ttsVoice'
@@ -157,8 +157,10 @@ function normalizeText(raw) {
 
 async function mapChapter(id, sentences, firstPage, lastPage) {
   const locations = new Array(sentences.length).fill(null)
-  let cursor = 0
-  for (let page = firstPage; page <= lastPage && cursor < sentences.length; page++) {
+  const where = []
+  const pageEnd = new Map()
+  let combined = ''
+  for (let page = firstPage; page <= lastPage; page++) {
     let text = ''
     try {
       const data = await api('drive/file/' + id + '/read?page=' + page + '&original=false')
@@ -168,19 +170,43 @@ async function mapChapter(id, sentences, firstPage, lastPage) {
     }
     if (!text) continue
     const { text: flat, map } = normalizeText(text)
-    let from = 0
-    while (cursor < sentences.length) {
-      const needle = sentences[cursor].replace(/\s+/g, ' ').trim()
-      if (!needle) {
-        cursor++
-        continue
-      }
-      const at = flat.indexOf(needle, from)
-      if (at < 0) break
-      locations[cursor] = { page, from: map[at], to: map[at + needle.length - 1] + 1 }
-      from = at + needle.length
-      cursor++
+    let start = 0
+    let end = flat.length
+    while (start < end && flat[start] === ' ') start++
+    while (end > start && flat[end - 1] === ' ') end--
+    if (start >= end) continue
+    if (combined) {
+      combined += ' '
+      where.push(null)
     }
+    for (let i = start; i < end; i++) where.push({ page, offset: map[i] })
+    combined += flat.slice(start, end)
+    pageEnd.set(page, text.length)
+  }
+  let cursor = 0
+  let from = 0
+  while (cursor < sentences.length) {
+    const needle = sentences[cursor].replace(/\s+/g, ' ').trim()
+    if (!needle) {
+      cursor++
+      continue
+    }
+    const at = combined.indexOf(needle, from)
+    if (at < 0) {
+      cursor++
+      continue
+    }
+    const first = where[at]
+    const last = where[at + needle.length - 1]
+    if (first && last) {
+      locations[cursor] = {
+        page: first.page,
+        from: first.offset,
+        to: first.page === last.page ? last.offset + 1 : (pageEnd.get(first.page) ?? first.offset + 1),
+      }
+    }
+    from = at + needle.length
+    cursor++
   }
   return locations
 }
@@ -295,7 +321,8 @@ function showWord(index, ratio) {
 
 function setListenBar(open) {
   listening = open
-  listenBar.hidden = !open
+  for (const id of ['listen-toggle', 'listen-stop'])
+    document.querySelectorAll('#' + id).forEach((el) => (el.hidden = !open))
   listenButton.classList.toggle('primary', open)
   listenButton.setAttribute('aria-pressed', String(open))
 }
@@ -320,15 +347,22 @@ function stopListening() {
   selectionButton.hidden = true
 }
 
+let voiceLoad = 0
 async function loadVoices() {
+  const load = ++voiceLoad
   const select = $('#listen-voice')
-  const previous = stored(voiceKey, '')
+  const settingsSelect = $('#settings-voice')
   await tts.discover()
+  if (load !== voiceLoad) return
+  const previous = stored(voiceKey, '')
   const options = tts.catalog()
   if (!options.length) {
-    const option = el('option', '', 'Chưa có giọng đọc')
-    option.value = ''
-    select.replaceChildren(option)
+    for (const target of [select, settingsSelect]) {
+      if (!target) continue
+      const option = el('option', '', 'Chưa có giọng đọc')
+      option.value = ''
+      target.replaceChildren(option)
+    }
     return
   }
   const group = (label, list) => {
@@ -344,18 +378,24 @@ async function loadVoices() {
     )
     return node
   }
-  select.replaceChildren(
-    ...[
+  const groups = () =>
+    [
       group('Giọng VieNeu (máy chủ)', options.filter((option) => option.kind === 'server')),
       group('Giọng trình duyệt (tiếng Việt)', options.filter((option) => option.kind === 'browser')),
-    ].filter(Boolean),
-  )
+    ].filter(Boolean)
+  select.replaceChildren(...groups())
   const chosen =
     options.find((option) => option.key === previous) ||
     options.find((option) => option.key === tts.defaultKey()) ||
     options[0]
   select.value = chosen.key
+  if (settingsSelect) {
+    settingsSelect.replaceChildren(...groups())
+    settingsSelect.value = chosen.key
+  }
 }
+
+export const refreshVoices = () => loadVoices()
 
 const currentVoice = () => tts.catalog().find((option) => option.key === $('#listen-voice').value) || null
 const currentRate = () => Number($('#listen-rate').value) || 1
@@ -367,7 +407,7 @@ function speakError(message, owner) {
 }
 
 function speakLine(text, owner, then) {
-  tts.start([text], {
+  const started = tts.start([text], {
     rate: currentRate(),
     voice: currentVoice(),
     onDone: () => {
@@ -375,6 +415,7 @@ function speakLine(text, owner, then) {
     },
     onError: (message) => speakError(message, owner),
   })
+  if (!started) speakError('Chưa có giọng đọc phù hợp. Hãy bật dịch vụ giọng đọc hoặc chọn giọng khác.', owner)
 }
 
 const saveSoon = () => {
@@ -395,7 +436,7 @@ function play(owner, loaded, index) {
     speech = { chapter: loaded.chapter, sentence: start }
     saveSoon()
   }
-  tts.start(loaded.sentences.slice(start), {
+  const started = tts.start(loaded.sentences.slice(start), {
     rate: currentRate(),
     voice: currentVoice(),
     onSentence: (offset) => follow(owner, start + offset),
@@ -405,6 +446,7 @@ function play(owner, loaded, index) {
     onDone: () => advance(owner),
     onError: (message) => speakError(message, owner),
   })
+  if (!started) speakError('Chưa có giọng đọc phù hợp. Hãy bật dịch vụ giọng đọc hoặc chọn giọng khác.', owner)
 }
 
 async function follow(owner, index) {
@@ -469,6 +511,10 @@ async function startListening(options = {}) {
     return
   }
   if (!current || !pageData) return
+  if (!currentVoice()) {
+    saved.textContent = 'Chưa có giọng đọc. Hãy bật dịch vụ giọng đọc VieNeu hoặc chọn giọng trong Cài đặt.'
+    return
+  }
   if (pageData.type !== 'text') {
     saved.textContent = 'Trang này là ảnh, không có chữ để đọc.'
     return
@@ -774,7 +820,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') turn(pageData.page + 1)
   if (e.key === 'ArrowLeft') turn(pageData.page - 1)
 })
-$('#listen').onclick = () => (listening ? stopListening() : startListening())
+$('#listen').onclick = () => { const ctx = tts.audioContext(); if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return listening ? stopListening() : startListening() }
 $('#listen-toggle').onclick = () => {
   if (!session) return
   if (tts.paused()) {
@@ -786,7 +832,6 @@ $('#listen-toggle').onclick = () => {
   }
 }
 $('#listen-stop').onclick = () => stopListening()
-$('#listen-here').onclick = () => startListening({ fromHere: true })
 $('#listen-rate').onchange = (event) => {
   const rate = Number(event.target.value) || 1
   store(rateKey, rate)
@@ -794,7 +839,19 @@ $('#listen-rate').onchange = (event) => {
 }
 $('#listen-voice').onchange = (event) => {
   store(voiceKey, event.target.value)
+  const ss = $('#settings-voice')
+  if (ss) ss.value = event.target.value
   tts.setVoice(currentVoice())
+}
+const settingsVoice = $('#settings-voice')
+if (settingsVoice) {
+  settingsVoice.onchange = (event) => {
+    store(voiceKey, event.target.value)
+    const ls = $('#listen-voice')
+    if (ls) ls.value = event.target.value
+    const option = tts.catalog().find((o) => o.key === event.target.value)
+    if (option) tts.setVoice(option)
+  }
 }
 const rateSelect = $('#listen-rate')
 rateSelect.value = String(stored(rateKey, 1))

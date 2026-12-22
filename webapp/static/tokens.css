@@ -175,7 +175,7 @@
   --card-min-height: 8rem;
   --card-max-height: 9rem;
   --card-height: clamp(var(--card-min-height), 10dvw, var(--card-max-height));
-  --card-media-width: 34%;
+  --card-media-width: 45%;
   --layout-columns: 1;
   --font-card-line: 1.15;
   --scale-factor: var(--scale-base);

@@ -1355,6 +1355,18 @@ footer {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.watchdog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--pad-sm, 4px);
+}
+.watchdog-dot {
+  font-size: 1.2em;
+  color: #999;
+}
+.watchdog-dot.green { color: #22c55e; }
+.watchdog-dot.red { color: #ef4444; }
 .setting-row {
   display: flex;
   align-items: center;
@@ -2169,7 +2181,7 @@ footer {
   flex-direction: column;
   justify-content: center;
   gap: var(--space-1);
-  padding: var(--pad-sm);
+  padding: var(--pad-item);
   line-height: var(--font-card-line);
   min-width: 0;
 }
