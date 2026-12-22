@@ -381,10 +381,57 @@ def stream_media(file_id: str, byte_range: str | None):
         if response.status_code in (200, 206):
             out = {k: response.headers[k] for k in ("content-length", "content-range") if k in response.headers}
             out["accept-ranges"] = "bytes"
-            return StreamingResponse(response.iter_bytes(65536), media_type=mime, status_code=response.status_code,
-                                     headers=out, background=BackgroundTask(response.close))
+            closed = False
+
+            def close_upstream():
+                nonlocal closed
+                if closed:
+                    return
+                closed = True
+                response.close()
+
+            def body():
+                try:
+                    yield from response.iter_bytes(65536)
+                finally:
+                    close_upstream()
+
+            return StreamingResponse(body(), media_type=mime, status_code=response.status_code,
+                                     headers=out, background=BackgroundTask(close_upstream))
         response.close()
         if response.status_code == 401 and not attempt:
             token = _token(token)
         else:
             raise HTTPException(416 if response.status_code == 416 else 502, "Drive chưa phát được tệp này.")
+
+
+def copy_to_mine(file_id: str) -> dict:
+    """Copy a Drive file into the user's own 'sách của tôi' folder (full CRUD)."""
+    info = get_file(file_id)
+    if info["isFolder"]:
+        raise HTTPException(400, "Chỉ sao chép từng sách.")
+    token = _token()
+    for attempt in range(2):
+        try:
+            response = _client.post(
+                _FILES + "/" + _id(file_id) + "/copy",
+                json={"name": info["name"], "parents": [MYBOOK_FOLDER]},
+                headers={"Authorization": "Bearer " + token},
+            )
+            status = response.status_code
+            if status == 401 and not attempt:
+                token = _token(token)
+                continue
+            if status in (403, 404):
+                raise HTTPException(404, "Không tìm thấy mục này hoặc chưa được chia sẻ.")
+            if status in (429, 500, 502, 503, 504) and not attempt:
+                time.sleep(0.6)
+                continue
+            response.raise_for_status()
+            meta = response.json()
+            break
+        except httpx.HTTPError:
+            raise HTTPException(502, "Chưa sao chép được. Vui lòng thử lại.") from None
+    return {"id": meta["id"], "name": meta.get("name", info["name"]),
+            "mimeType": meta.get("mimeType", info["mimeType"]),
+            "size": meta.get("size", info["size"]), "isFolder": False}

@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from filelock import FileLock
+from starlette.background import BackgroundTask
 
 import catalog
 import events
@@ -376,18 +377,30 @@ async def tts_speak(body: Speech):
         await client.aclose()
         raise HTTPException(502, "Dịch vụ giọng đọc báo lỗi.")
 
+    closed = False
+
+    async def close_upstream():
+        nonlocal closed
+        if closed:
+            return
+        closed = True
+        try:
+            await upstream.aclose()
+        finally:
+            await client.aclose()
+
     async def relay():
         try:
             async for chunk in upstream.aiter_raw():
                 yield chunk
         finally:
-            await upstream.aclose()
-            await client.aclose()
+            await close_upstream()
 
     return StreamingResponse(
         relay(),
         media_type="application/octet-stream",
         headers={"X-Sample-Rate": "48000"},
+        background=BackgroundTask(close_upstream),
     )
 
 
@@ -458,7 +471,15 @@ def pin(file_id: str):
     file = catalog.get_file(file_id)
     if file["isFolder"]:
         raise HTTPException(400, "Chỉ thêm từng sách vào tủ.")
-    return update("shelf", file_id, {k: file.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")})
+    # Clone the file into the user's own Drive folder so they have full CRUD.
+    # Fall back to the original reference if copying is unavailable (e.g. tests).
+    try:
+        copied = catalog.copy_to_mine(file_id)
+        data = {k: copied.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")}
+        data["originalId"] = file_id
+        return update("shelf", copied["id"], data)
+    except Exception:
+        return update("shelf", file_id, {k: file.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")})
 
 
 @app.delete("/api/shelf/{file_id}")

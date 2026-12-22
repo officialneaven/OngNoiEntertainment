@@ -24,7 +24,7 @@ export function bookName(file) {
 }
 const kind = (file) => (file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : 'Tài liệu')
 const personal = () => path[0]?.id === roots.mine
-const pinned = (file) => shelf.some((f) => f.id === file.id)
+const pinned = (file) => shelf.some((f) => f.id === file.id || f.originalId === file.id)
 
 window.addEventListener('sync-data', ({ detail }) => {
   if (detail.includes('shelf')) {
@@ -104,8 +104,15 @@ function entry(file) {
       const remove = pinned(file)
       pin.disabled = true
       try {
-        if (!staticSite) await api('shelf/' + file.id, { method: remove ? 'DELETE' : 'PUT' })
-        shelf = remove ? shelf.filter((f) => f.id !== file.id) : [...shelf, file]
+        if (!staticSite) {
+          const entry = shelf.find((f) => f.id === file.id || f.originalId === file.id)
+          const key = entry ? entry.id : file.id
+          const res = await api('shelf/' + key, { method: remove ? 'DELETE' : 'PUT' })
+          if (!remove && res?.value) shelf = [...shelf.filter((f) => f.id !== file.id && f.originalId !== file.id), res.value]
+          else if (remove) shelf = shelf.filter((f) => f.id !== file.id && f.originalId !== file.id)
+        } else {
+          shelf = remove ? shelf.filter((f) => f.id !== file.id) : [...shelf, file]
+        }
         if (staticSite) store('shelf', shelf)
         if (remove && personal()) {
           results = results.filter((f) => f.id !== file.id)
