@@ -99,6 +99,7 @@ async def family_only(request: Request, call_next):
     response.headers["Cache-Control"] = "private, no-cache" if request.url.path.startswith("/static") else "no-store"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' https://www.youtube.com; "
+        "style-src 'self'; "
         "img-src 'self' data: https:; "
         "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com "
         "https://site.api.espn.com https://sports.core.api.espn.com https://en.wikipedia.org https://open.er-api.com https://api.dictionaryapi.dev; "
@@ -111,6 +112,11 @@ async def family_only(request: Request, call_next):
 @app.get("/")
 def home():
     return FileResponse(ROOT / "static/index.html")
+
+
+@app.get("/privacy")
+def privacy():
+    return FileResponse(ROOT / "static/privacy.html")
 
 
 @app.get("/api/playlists")
