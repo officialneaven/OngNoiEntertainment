@@ -23,13 +23,26 @@ function cutLong(piece) {
   return parts
 }
 
+const TERMINAL = /[.!?…:;]["'”’»)\]]*$/
+
+// Join hard-wrapped lines back into one sentence. Headings and verse lines are short,
+// so they stay separate; a long line without closing punctuation continues on the next.
+function reflow(input) {
+  const lines = []
+  for (const raw of String(input || '').replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.replace(/\s+/g, ' ').trim()
+    if (!line) continue
+    const last = lines[lines.length - 1]
+    if (last && last.length >= 35 && !TERMINAL.test(last)) lines[lines.length - 1] = last + ' ' + line
+    else lines.push(line)
+  }
+  return lines
+}
+
 // Split prose into short sentences: Chrome cuts one utterance near 200-300 characters.
-// A sentence never crosses a line break, so it never crosses a page break either.
 export function split(input) {
   const result = []
-  for (const line of String(input || '').replace(/\r\n?/g, '\n').split('\n')) {
-    const clean = line.replace(/\s+/g, ' ').trim()
-    if (!clean) continue
+  for (const clean of reflow(input)) {
     const pieces = []
     let start = 0
     const keep = (piece) => {
@@ -74,17 +87,23 @@ export function onVoices(callback) {
 
 // --- catalog of voices: server voices first, then the browser's voices ---
 const server = { voices: [], default: '' }
+let discoverSeq = 0
 
 export async function discover() {
+  const seq = ++discoverSeq
   try {
     const response = await fetch('/api/tts/voices', { cache: 'no-store' })
     if (!response.ok) throw Error('tts')
     const data = await response.json()
-    server.voices = Array.isArray(data?.voices) ? data.voices.filter((voice) => voice && voice.id) : []
-    server.default = data?.default || server.voices[0]?.id || ''
+    if (seq === discoverSeq) {
+      server.voices = Array.isArray(data?.voices) ? data.voices.filter((voice) => voice && voice.id) : []
+      server.default = data?.default || server.voices[0]?.id || ''
+    }
   } catch {
-    server.voices = []
-    server.default = ''
+    if (seq === discoverSeq) {
+      server.voices = []
+      server.default = ''
+    }
   }
   return server.voices.length
 }
@@ -96,7 +115,8 @@ export function catalog() {
     kind: 'server',
     id: voice.id,
   }))
-  let local = browserVoices()
+  // Giữ danh sách gọn: chỉ hiện giọng trình duyệt khi dịch vụ VieNeu chưa bật.
+  let local = list.length ? [] : browserVoices()
   if (!list.length && !local.length) local = browserVoices(true)
   for (const voice of local)
     list.push({ key: 'browser:' + voice.name, label: `${voice.name} (${voice.lang})`, kind: 'browser', voice })
@@ -117,7 +137,7 @@ let job = null
 let cool = false
 let context = null
 
-function audioContext() {
+export function audioContext() {
   if (!context) context = new Audio()
   return context
 }
@@ -150,8 +170,18 @@ export function start(items, options = {}) {
   job = created
   if (mode === 'server') {
     const ctx = audioContext()
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-    playServer(created)
+    const doPlay = () => {
+      if (ctx.state !== 'running') {
+        failJob(created, 'Trình duyệt chặn âm thanh. Nhấn nút Nghe lại để cho phép phát.')
+        return
+      }
+      playServer(created)
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(doPlay).catch(() => failJob(created, 'Không thể bật âm thanh. Kiểm tra cài đặt trình duyệt.'))
+    } else {
+      doPlay()
+    }
   } else speakBrowser(created)
   return true
 }
@@ -229,6 +259,10 @@ function speakBrowser(created) {
 
 function stopServer(created) {
   clearProgress(created)
+  // Invalidate every in-flight playServer loop for this job.
+  created.run = (created.run || 0) + 1
+  // Resolve any pending finish promise so playServer doesn't hang.
+  if (created.finish) { try { created.finish() } catch {} created.finish = null }
   created.controller?.abort()
   created.controller = null
   for (const source of created.sources.splice(0)) {
@@ -244,10 +278,21 @@ function stopServer(created) {
 async function playServer(created) {
   if (job !== created) return
   if (created.index >= created.items.length) return finishJob(created)
+  // Each stream gets its own run id so an aborted stream can never touch the next one.
+  const run = (created.run = (created.run || 0) + 1)
+  const live = () => job === created && created.run === run
   const index = created.index
   const text = created.items[index]
   const controller = new AbortController()
   created.controller = controller
+  // Timeout until the next chunk arrives; long sentences stay alive while audio streams in.
+  let timeoutId = null
+  const armTimeout = () => {
+    clearTimeout(timeoutId)
+    timeoutId = setTimeout(() => controller.abort(), 30000)
+  }
+  const timeoutMessage = 'Giọng đọc VieNeu phản hồi quá chậm (timeout 30s). Kiểm tra dịch vụ TTS.'
+  armTimeout()
   const ctx = audioContext()
   let response
   try {
@@ -257,9 +302,12 @@ async function playServer(created) {
       body: JSON.stringify({ text, voice: created.option?.id || '' }),
       signal: controller.signal,
     })
+    clearTimeout(timeoutId)
     if (!response.ok || !response.body) throw Error('tts')
-  } catch {
-    if (job !== created || controller.signal.aborted) return
+  } catch (err) {
+    clearTimeout(timeoutId)
+    if (!live()) return
+    if (controller.signal.aborted) return failJob(created, timeoutMessage)
     return failJob(created, 'Giọng đọc VieNeu chưa sẵn sàng. Hãy bật dịch vụ giọng đọc rồi thử lại.')
   }
   const reader = response.body.getReader()
@@ -280,8 +328,10 @@ async function playServer(created) {
   try {
     while (true) {
       const { done, value } = await reader.read()
-      if (job !== created || controller.signal.aborted) return
+      if (!live()) return
+      if (controller.signal.aborted) return failJob(created, timeoutMessage)
       if (done) break
+      armTimeout()
       let bytes = value
       if (rest) {
         const merged = new Uint8Array(rest.length + bytes.length)
@@ -303,6 +353,7 @@ async function playServer(created) {
       const source = ctx.createBufferSource()
       source.buffer = buffer
       source.playbackRate.value = created.rate
+      if ("preservesPitch" in source) source.preservesPitch = true
       source.connect(ctx.destination)
       const at = Math.max(ctx.currentTime + 0.04, nextTime)
       source.start(at)
@@ -318,15 +369,17 @@ async function playServer(created) {
       report()
     }
   } catch {
-    if (job !== created || controller.signal.aborted) return
+    clearTimeout(timeoutId)
+    if (!live()) return
+    if (controller.signal.aborted) return failJob(created, timeoutMessage)
     return failJob(created, 'Giọng đọc VieNeu bị ngắt giữa chừng.')
   }
-  if (job !== created) return
+  clearTimeout(timeoutId)
+  if (!live()) return
   created.controller = null
   if (!last) {
     clearProgress(created)
-    created.index++
-    return playServer(created)
+    return failJob(created, 'Giọng đọc VieNeu không trả về âm thanh. Kiểm tra dịch vụ TTS.')
   }
   await new Promise((resolve) => {
     if (ctx.currentTime >= nextTime - 0.03) return resolve()
@@ -336,7 +389,7 @@ async function playServer(created) {
       resolve()
     }
   })
-  if (job !== created) return
+  if (!live()) return
   clearProgress(created)
   if (ratio < 1) created.onProgress?.(index, 1)
   created.index++
@@ -396,7 +449,7 @@ export function setRate(rate) {
   restartBrowser(created)
 }
 
-export function setVoice(option) {
+export async function setVoice(option) {
   if (!job) return
   const created = job
   clearProgress(created)
@@ -411,11 +464,21 @@ export function setVoice(option) {
       cool = true
     }
   }
+  // Guard: ensure index is valid (not past end of list).
+  if (created.index >= created.items.length) created.index = Math.max(0, created.items.length - 1)
   created.mode = mode
   if (mode === 'server') {
     const ctx = audioContext()
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-    playServer(created)
+    try {
+      if (ctx.state === 'suspended') await ctx.resume()
+    } catch {}
+    if (ctx.state !== 'running') {
+      failJob(created, 'Trình duyệt chặn âm thanh. Nhấn nút Nghe lại để cho phép phát.')
+      return
+    }
+    playServer(created).catch(() => {
+      if (job === created) failJob(created, 'Không đổi được giọng. Hãy thử lại.')
+    })
   } else if (wasServer) speakBrowser(created)
   else restartBrowser(created)
 }

@@ -2,8 +2,8 @@
 
 App có hai nguồn giọng đọc trong ô **Giọng** của thanh Nghe:
 
-- **Giọng VieNeu (máy chủ)**: 25 giọng tiếng Việt của VieNeu-TTS v3 Turbo, 48 kHz, chạy tại máy bằng CPU (ONNX, không cần PyTorch). Tự nhiên hơn giọng trình duyệt.
-- **Giọng trình duyệt**: Web Speech API, không cần cài gì, dùng khi dịch vụ VieNeu chưa bật.
+- **Giọng VieNeu (máy chủ)**: 8 giọng nam miền Bắc trầm, phong cách kể chuyện/đọc truyện của VieNeu-TTS v3 Turbo (`Đức Trí`, `Thiện Minh`, `Thiền Tâm Đức`, `Thanh Bình`, `Hải Đăng`, `Phạm Tuyên`, `Xuân Vĩnh`, `Quốc Tuấn`), 48 kHz, chạy tại máy bằng CPU (ONNX, không cần PyTorch). Các giọng nữ, tin tức, miền Nam và miền Trung bị ẩn trong `KEEP_VOICES` ở `tts_service.py`.
+- **Giọng trình duyệt**: Web Speech API, chỉ hiện khi dịch vụ VieNeu chưa bật.
 
 ## Cài đặt (một lần)
 
@@ -31,7 +31,7 @@ Dịch vụ tắt thì app tự quay về giọng trình duyệt; không cần s
 ## Cấu hình
 
 - `ONG_TTS_URL`: địa chỉ dịch vụ (mặc định `http://127.0.0.1:8013`).
-- `VIENEU_VOICE`: giọng mặc định (mặc định `Thiện Minh`, nam, Bắc, phong cách kể chuyện).
+- `VIENEU_VOICE`: giọng mặc định (mặc định `Đức Trí`, nam, Nam, phong cách đọc truyện).
 - `VIENEU_PRECISION`: `fp32` (mặc định, chất lượng cao nhất) hoặc `int8` (nhanh hơn khoảng 1,6 lần, cần CPU có VNNI).
 
 Trên bản Vercel (máy chủ không có dịch vụ này) chỉ có giọng trình duyệt.
