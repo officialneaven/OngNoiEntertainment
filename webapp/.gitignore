@@ -23,6 +23,8 @@ playlists.json
 .env.*
 token.json
 client_secret.json
+# Cấu hình chạy trên Altare: mật khẩu và token Google
+config/altare.env
 
 # File tạm
 *.tmp

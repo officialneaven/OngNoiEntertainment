@@ -27,5 +27,4 @@ VOLUME ["/data"]
 
 EXPOSE 8000
 
-# Đặt ONG_LAN_PASSWORD khi chạy công khai (vd. -e ONG_LAN_PASSWORD=matkhau)
 CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -19,6 +19,7 @@ token.json
 client_secret.json
 .env
 .env.*
+config/altare.env
 README.html
 docs/round01.*
 docs/plan/BAData/round01.*

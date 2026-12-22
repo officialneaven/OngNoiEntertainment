@@ -1,7 +1,6 @@
 """Dev router: local server + public Cloudflare quick tunnel for viewing on a phone over 5G."""
 import os
 import re
-import secrets
 import shutil
 import subprocess
 import sys
@@ -14,9 +13,7 @@ PORT = int(os.getenv("ONG_ROUTER_PORT", "8010"))
 
 def main():
     env = os.environ.copy()
-    password = os.getenv("ONG_LAN_PASSWORD") or secrets.token_urlsafe(12)
-    env["ONG_LAN_PASSWORD"] = password
-    # Only Cloudflare quick-tunnel hosts with Cloudflare headers and this password pass.
+    # Only Cloudflare quick-tunnel hosts with Cloudflare headers pass.
     env["ONG_TRUST_TUNNEL"] = "1"
     env["ONG_YOUTUBE_WATCH"] = os.getenv("ONG_YOUTUBE_WATCH", "1")
     server = subprocess.Popen(
@@ -27,7 +24,6 @@ def main():
     tunnel = None
     cloudflared = shutil.which("cloudflared")
     print("May chu dev: http://127.0.0.1:%d" % PORT)
-    print("Tai khoan: ong | Mat khau: %s" % password)
     if cloudflared:
         tunnel = subprocess.Popen(
             [cloudflared, "tunnel", "--url", "http://127.0.0.1:%d" % PORT, "--no-autoupdate"],
@@ -44,8 +40,7 @@ def main():
                 match = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
                 if match and not shown:
                     shown = True
-                    print("\nMo tren dien thoai 5G: %s" % match.group(0))
-                    print("Dang nhap: ong / %s\n" % password, flush=True)
+                    print("\nMo tren dien thoai 5G: %s\n" % match.group(0), flush=True)
 
         threading.Thread(target=read_tunnel, daemon=True).start()
     else:

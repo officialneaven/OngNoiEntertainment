@@ -1,6 +1,4 @@
 """Ứng dụng gia đình, một người đọc, một tiến trình Uvicorn."""
-import base64
-import hmac
 import ipaddress
 import json
 import os
@@ -47,37 +45,49 @@ SPEECH_CACHE_LIMIT = 12
 TTS_URL = os.getenv("ONG_TTS_URL", "http://127.0.0.1:8013").rstrip("/")
 VOICE_CACHE_SECONDS = 600
 voice_cache = {}
-lan_password = os.getenv("ONG_LAN_PASSWORD")
 TUNNEL_HOST = re.compile(r"^[a-z0-9-]+\.trycloudflare\.com$")
+# Mọi địa chỉ của Altare (app, sandbox, tên HTTPS của cổng) đều nằm dưới *.go.altare.global.
+ALTARE_HOST = re.compile(r"^(?:[a-z0-9-]+\.)+go\.altare\.global$")
 
 
 @app.middleware("http")
 async def family_only(request: Request, call_next):
     host = request.url.hostname
+    # Proxy HTTPS của Altare gửi Host là địa chỉ node (vd sg-sgp11.altare.global:26825)
+    # và đặt tên miền công khai trong X-Forwarded-Host.
+    altare_host = host if host and ALTARE_HOST.fullmatch(host) else None
+    if not altare_host:
+        forwarded = request.headers.get("x-forwarded-host", "").split(",", 1)[0].strip().lower()
+        candidate = forwarded.split(":", 1)[0]
+        if ALTARE_HOST.fullmatch(candidate):
+            altare_host = candidate
     local = host in ("127.0.0.1", "localhost", "::1", "testserver")
     if (
         not local
         and host
         and os.getenv("ONG_TRUST_TUNNEL") == "1"
-        and lan_password
         and TUNNEL_HOST.fullmatch(host)
         and request.headers.get("cf-ray")
         and request.headers.get("cf-connecting-ip")
     ):
+        local = True
+    # Altare đứng sau proxy HTTPS của họ; chỉ cho phép khi bật ONG_TRUST_ALTARE=1.
+    if not local and altare_host and os.getenv("ONG_TRUST_ALTARE") == "1":
         local = True
     if not local:
         try:
             allowed = ipaddress.ip_address(host).is_private
         except ValueError:
             allowed = False
-        if not allowed or not lan_password:
+        if not allowed:
             return Response(status_code=403)
-    if lan_password:
-        expected = b"Basic " + base64.b64encode(("ong:" + lan_password).encode())
-        if not hmac.compare_digest(request.headers.get("authorization", "").encode(), expected):
-            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="Gia dinh"'})
     if request.method not in {"GET", "HEAD"}:
-        if request.headers.get("origin", str(request.base_url).rstrip("/")) != str(request.base_url).rstrip("/"):
+        origins = {str(request.base_url).rstrip("/")}
+        if altare_host:
+            # Proxy của Altare kết thúc HTTPS, nên Origin là https dù base_url có thể là http.
+            origins.add("https://" + altare_host)
+        origin = request.headers.get("origin")
+        if origin is not None and origin not in origins:
             return Response(status_code=403)
         if request.headers.get("sec-fetch-site") == "cross-site":
             return Response(status_code=403)

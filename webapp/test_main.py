@@ -15,7 +15,6 @@ class ApplicationTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
         self.enterContext(patch.object(main, "DATA", self.folder))
-        self.enterContext(patch.object(main, "lan_password", None))
         self.client = self.enterContext(TestClient(main.app))
         self.book = dict(id='example_book', name='Mùa thu.txt', size=5, isFolder=False, mimeType='text/plain')
         self.mark = dict(key='book_example_book', name='Mùa thu', page=4, offset=.75, position='Trang 5 / 7')
@@ -96,19 +95,42 @@ class ApplicationTest(unittest.TestCase):
         for invalid in [dict(speechChapter=-1), dict(speechSentence=-1)]:
             self.assertEqual(self.client.post('/api/progress', json={**mark, **invalid}).status_code, 422)
 
-    def test_local_network_login(self):
-        with patch.object(main, 'lan_password', 'example'):
-            self.assertEqual(self.client.get('/api/sources').status_code,401)
-            self.client.get('/api/sources',auth=('ong','example')).raise_for_status()
+    def test_local_network_open(self):
+        self.client.get('/api/sources').raise_for_status()
 
     def test_tunnel_needs_cloudflare_host_and_headers(self):
-        with patch.object(main, 'lan_password', 'secret'), patch.dict('os.environ', {'ONG_TRUST_TUNNEL': '1'}):
-            cf = {'host': 'demo.trycloudflare.com', 'cf-ray': '1', 'cf-connecting-ip': '1.2.3.4'}
+        cf = {'host': 'demo.trycloudflare.com', 'cf-ray': '1', 'cf-connecting-ip': '1.2.3.4'}
+        with patch.dict('os.environ', {'ONG_TRUST_TUNNEL': '1'}):
             self.assertEqual(self.client.get('/api/sources', headers={'host': cf['host']}).status_code, 403)
             self.assertEqual(self.client.get('/api/sources', headers={'host': cf['host'], 'cf-ray': '1'}).status_code, 403)
-            self.assertEqual(self.client.get('/api/sources', headers=cf).status_code, 401)
-            self.client.get('/api/sources', headers=cf, auth=('ong', 'secret')).raise_for_status()
-            self.assertEqual(self.client.get('/api/sources', headers={**cf, 'host': 'evil.example.com'}, auth=('ong', 'secret')).status_code, 403)
+            self.client.get('/api/sources', headers=cf).raise_for_status()
+            self.assertEqual(self.client.get('/api/sources', headers={**cf, 'host': 'evil.example.com'}).status_code, 403)
+        self.assertEqual(self.client.get('/api/sources', headers=cf).status_code, 403)
+
+    def test_altare_host_is_trusted_only_when_enabled(self):
+        host = "goc-cua-ong.go.altare.global"
+        with patch.dict('os.environ', {'ONG_TRUST_ALTARE': '1'}):
+            self.client.get('/api/sources', headers={'host': host}).raise_for_status()
+            for bad in ('evil-altare.global', 'goc.altare.global.evil.com', 'altare.global', 'x.go.altare.global.evil.com'):
+                self.assertEqual(self.client.get('/api/sources', headers={'host': bad}).status_code, 403)
+            post = {'host': host, 'origin': 'https://' + host}
+            self.client.post('/api/progress', json=self.mark, headers=post).raise_for_status()
+            bad_origin = {**post, 'origin': 'https://evil.example'}
+            self.assertEqual(self.client.post('/api/progress', json=self.mark, headers=bad_origin).status_code, 403)
+        self.assertEqual(self.client.get('/api/sources', headers={'host': host}).status_code, 403)
+
+    def test_altare_proxy_forwards_public_host(self):
+        host = "goc-cua-ong-web.go.altare.global"
+        proxy = {"host": "sg-sgp11.altare.global:26825", "x-forwarded-host": host}
+        with patch.dict('os.environ', {'ONG_TRUST_ALTARE': '1'}):
+            self.client.get('/api/sources', headers=proxy).raise_for_status()
+            ok = {**proxy, 'origin': 'https://' + host}
+            self.client.post('/api/progress', json=self.mark, headers=ok).raise_for_status()
+            bad = {**proxy, 'origin': 'https://evil.example'}
+            self.assertEqual(self.client.post('/api/progress', json=self.mark, headers=bad).status_code, 403)
+            spoof = {'host': 'sg-sgp11.altare.global:26825', 'x-forwarded-host': 'evil.example'}
+            self.assertEqual(self.client.get('/api/sources', headers=spoof).status_code, 403)
+        self.assertEqual(self.client.get('/api/sources', headers=proxy).status_code, 403)
 
     def test_web_links(self):
         self.assertIsNone(main.shortcut(b'URL=javascript:alert(1)'))
