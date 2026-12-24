@@ -442,26 +442,21 @@ def fetch_playlist_details(playlist: dict, client: httpx.Client) -> dict:
     if not found_list and not has_playlist_meta and not videos:
         raise RuntimeError(f"Không đọc được cấu trúc playlist YouTube ({playlist_id}).")
     if not videos:
-        def shape(obj, depth=0):
-            if depth > 8:
+        try:
+            sec = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"]
+        except Exception:
+            sec = None
+        def deep(obj, depth=0):
+            if depth > 12:
                 return "..."
             if isinstance(obj, dict):
-                out = {}
-                for k, v in list(obj.items())[:15]:
-                    out[k] = shape(v, depth + 1)
-                return out
+                return {k: deep(v, depth + 1) for k, v in list(obj.items())[:12]}
             if isinstance(obj, list):
-                return [shape(obj[0], depth + 1), f"len={len(obj)}"] if obj else []
+                return ([deep(obj[0], depth + 1), f"len={len(obj)}"] if obj else [])
             if isinstance(obj, str):
-                return obj[:60]
+                return obj[:100]
             return type(obj).__name__
-        diag = {
-            "contents": shape(data.get("contents")),
-            "header": shape(data.get("header")),
-            "sidebar": shape(data.get("sidebar")),
-            "metadata": shape(data.get("metadata")),
-        }
-        print("::error title=DEBUG_YT_CONTENTS::" + json.dumps(diag, ensure_ascii=False).replace("\n", " ")[:3500], file=sys.stderr)
+        print("::error title=DEBUG_SEC::" + json.dumps(deep(sec), ensure_ascii=False).replace("\n", " ")[:3500], file=sys.stderr)
 
     return {
         "items": videos,
