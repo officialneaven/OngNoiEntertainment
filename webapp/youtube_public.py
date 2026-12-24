@@ -442,25 +442,26 @@ def fetch_playlist_details(playlist: dict, client: httpx.Client) -> dict:
     if not found_list and not has_playlist_meta and not videos:
         raise RuntimeError(f"Không đọc được cấu trúc playlist YouTube ({playlist_id}).")
     if not videos:
-        def keys_of(obj, depth=0):
-            if depth > 6 or not isinstance(obj, dict):
-                return []
-            res = []
-            for k, v in obj.items():
-                if any(s in k.lower() for s in ("playlist", "video", "lockup", "alert", "error", "header", "tab", "section", "content")):
-                    res.append((depth, k))
-                    res.extend(keys_of(v, depth + 1))
-            return res
+        def shape(obj, depth=0):
+            if depth > 8:
+                return "..."
+            if isinstance(obj, dict):
+                out = {}
+                for k, v in list(obj.items())[:15]:
+                    out[k] = shape(v, depth + 1)
+                return out
+            if isinstance(obj, list):
+                return [shape(obj[0], depth + 1), f"len={len(obj)}"] if obj else []
+            if isinstance(obj, str):
+                return obj[:60]
+            return type(obj).__name__
         diag = {
-            "title": title,
-            "url": final_url,
-            "alerts": alerts,
-            "top_keys": list(data.keys())[:20],
-            "header_keys": list((data.get("header") or {}).keys())[:10] if isinstance(data.get("header"), dict) else None,
-            "metadata_keys": list((data.get("metadata") or {}).keys())[:10] if isinstance(data.get("metadata"), dict) else None,
-            "tree_keys": keys_of(data)[:60],
+            "contents": shape(data.get("contents")),
+            "header": shape(data.get("header")),
+            "sidebar": shape(data.get("sidebar")),
+            "metadata": shape(data.get("metadata")),
         }
-        print("::error title=DEBUG_YT::" + json.dumps(diag, ensure_ascii=False)[:3500], file=sys.stderr)
+        print("::error title=DEBUG_YT_CONTENTS::" + json.dumps(diag, ensure_ascii=False).replace("\n", " ")[:3500], file=sys.stderr)
 
     return {
         "items": videos,
