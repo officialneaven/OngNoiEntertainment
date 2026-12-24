@@ -25,11 +25,31 @@ jobs:
       - name: Write Google token
         env:
           GOOGLE_TOKEN: ${{ secrets.GOOGLE_TOKEN }}
-        run: printf '%s' "$GOOGLE_TOKEN" > token.json
+        run: |
+          if [ -n "$GOOGLE_TOKEN" ]; then
+            printf '%s' "$GOOGLE_TOKEN" > token.json
+          else
+            echo "::warning::Secret GOOGLE_TOKEN chưa được đặt hoặc đang trống — sẽ đọc playlist công khai trực tiếp từ YouTube."
+            rm -f token.json
+          fi
       - name: Refresh playlists
+        id: refresh
         working-directory: webapp
-        run: python refresh_youtube.py
+        run: |
+          set -o pipefail
+          python refresh_youtube.py 2>&1 | tee /tmp/refresh-youtube.log
+      - name: Write summary
+        if: always() && steps.refresh.outcome != 'skipped'
+        run: |
+          {
+            echo "## Refresh YouTube playlists (${{ steps.refresh.outcome }})"
+            echo ""
+            echo '```'
+            tail -n 30 /tmp/refresh-youtube.log 2>/dev/null || echo "Không có log."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Commit and push
+        if: steps.refresh.outcome == 'success'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

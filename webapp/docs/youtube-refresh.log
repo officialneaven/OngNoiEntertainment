@@ -11,3 +11,7 @@ For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/St
 2026-12-20 18:57 UTC OK: 18 playlist, 136 video, 0 playlist đổi, không đổi
 2026-12-20 23:59 UTC OK: 18 playlist, 136 video, 0 playlist đổi, không đổi
 2026-12-21 04:02 UTC OK: 18 playlist, 135 video, 1 playlist đổi, đã ghi static/youtube.json
+2026-12-24 10:19 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 134 video, 3 playlist đổi, đã ghi static/youtube.json
+2026-12-24 10:21 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 134 video, 2 playlist đổi, đã ghi static/youtube.json
+2026-12-24 10:23 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 134 video, 0 playlist đổi, không đổi
+2026-12-24 10:24 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 135 video, 0 playlist đổi, không đổi

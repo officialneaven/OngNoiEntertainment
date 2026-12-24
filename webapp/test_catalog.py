@@ -23,7 +23,7 @@ class CatalogTest(unittest.TestCase):
         sample = [p for p in json.loads((c.BASE / "playlists.example.json").read_text(encoding="utf8"))
                   if not p.get("hidden")]
         self.enterContext(patch.object(c, "playlists", return_value=sample))
-        for name, value in {"_metadata": {}, "_index": {}, "_cache": {}, "_access": None,
+        for name, value in {"_metadata": {}, "_index": {}, "_cache": {}, "_access": None, "_token_error": None,
                             "_family": {}, "_family_running": False, "_family_partial": False, "_family_refresh": 0,
                             "_next_refresh": 0, "_running": False, "_incomplete": False}.items():
             stub = patch.object(c, name, value)
@@ -181,4 +181,24 @@ class CatalogTest(unittest.TestCase):
             with self.assertRaises(HTTPException) as error:
                 c._request("/file", {"alt": "media"}, binary=True)
             self.assertEqual(error.exception.status_code, 413)
+
+    def test_token_error_reports_reason_without_leaking_secrets(self):
+        saved = {"client_id": "cid", "client_secret": "top-secret-val", "refresh_token": "refresh-secret-val"}
+        def reject(request):
+            return httpx.Response(400, json={"error": "invalid_grant", "error_description": "Token has been expired or revoked."})
+
+        with patch.object(c, "cloud", saved), \
+             patch.object(c, "_client", httpx.Client(transport=httpx.MockTransport(reject))):
+            ok, reason = c.check_token()
+            self.assertFalse(ok)
+            self.assertIn("invalid_grant", reason)
+            self.assertNotIn("top-secret-val", reason)
+            self.assertNotIn("refresh-secret-val", reason)
+
+    def test_token_error_when_missing_config_fields(self):
+        with patch.object(c, "cloud", {"client_id": "cid"}):
+            ok, reason = c.check_token()
+            self.assertFalse(ok)
+            self.assertIn("client_secret", reason)
+            self.assertIn("refresh_token", reason)
 
