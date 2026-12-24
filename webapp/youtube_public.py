@@ -1,6 +1,7 @@
 """Đọc danh sách phát YouTube công khai trực tiếp mà không cần OAuth hay API key."""
 import json
 import re
+import sys
 import unicodedata
 
 import httpx
@@ -459,7 +460,7 @@ def fetch_playlist_details(playlist: dict, client: httpx.Client) -> dict:
             "metadata_keys": list((data.get("metadata") or {}).keys())[:10] if isinstance(data.get("metadata"), dict) else None,
             "tree_keys": keys_of(data)[:60],
         }
-        print("DEBUG_YT:", json.dumps(diag, ensure_ascii=False)[:3000])
+        print("::error title=DEBUG_YT::" + json.dumps(diag, ensure_ascii=False)[:3500], file=sys.stderr)
 
     return {
         "items": videos,
