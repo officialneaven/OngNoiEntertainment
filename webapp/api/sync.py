@@ -36,12 +36,24 @@ def token(sealed):
             refresh = cipher(catalog.cloud).decrypt(sealed.encode()).decode()
         except (InvalidToken, UnicodeError):
             raise HTTPException(401, "Liên kết ghép không hợp lệ.") from None
+        try:
+            client_id = catalog.cloud["client_id"]
+            client_secret = catalog.cloud["client_secret"]
+        except KeyError:
+            raise HTTPException(503, "Cần cấu hình lại kết nối Google Drive trên máy chủ.") from None
         result = client.post("https://oauth2.googleapis.com/token", data={
-            "client_id": catalog.cloud["client_id"], "client_secret": catalog.cloud["client_secret"],
+            "client_id": client_id, "client_secret": client_secret,
             "refresh_token": refresh, "grant_type": "refresh_token",
         })
         if result.status_code == 400:
-            raise HTTPException(401, "Cần kết nối lại Google Drive.")
+            detail = ""
+            try:
+                body = result.json()
+                if isinstance(body, dict) and body.get("error"):
+                    detail = ": " + str(body["error"])[:80]
+            except ValueError:
+                pass
+            raise HTTPException(401, f"Cần kết nối lại Google Drive{detail}.")
         data = result.raise_for_status().json()
         access = sealed, time.monotonic() + data["expires_in"] - 90, data["access_token"]
         return access[2]

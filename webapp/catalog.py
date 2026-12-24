@@ -36,6 +36,7 @@ _TTL = 1800
 _client = httpx.Client(timeout=httpx.Timeout(30, connect=8))
 _auth_lock = threading.Lock()
 _access = None
+_token_error: str | None = None
 
 
 @lru_cache(maxsize=1)
@@ -44,25 +45,82 @@ def playlists() -> list[dict]:
     return _config("playlists")
 
 
+def _describe_token_error(error: Exception) -> str:
+    """Return a safe Vietnamese description of why Google OAuth failed (never leaks secrets)."""
+    if isinstance(error, HTTPException):
+        return str(error.detail)
+    if isinstance(error, FileNotFoundError):
+        return "thiếu tệp token.json hoặc biến GOOGLE_TOKEN / ONG_LIBRARY"
+    if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
+        return "token.json / GOOGLE_TOKEN / ONG_LIBRARY rỗng hoặc không phải JSON hợp lệ"
+    if isinstance(error, KeyError):
+        return f"thiếu trường bắt buộc {error} trong cấu hình token Google"
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        code = ""
+        desc = ""
+        try:
+            body = error.response.json()
+            if isinstance(body, dict):
+                code = str(body.get("error") or "").strip()
+                desc = str(body.get("error_description") or "").strip()
+        except ValueError:
+            pass
+        detail = ": ".join(part for part in (code, desc) if part)[:160]
+        if detail:
+            return f"Google OAuth từ chối làm mới token (HTTP {status}: {detail})"
+        return f"Google OAuth từ chối làm mới token (HTTP {status})"
+    if isinstance(error, httpx.RequestError):
+        return f"không kết nối được tới Google OAuth ({type(error).__name__})"
+    if isinstance(error, (OSError, TypeError, ValueError)):
+        return f"lỗi đọc cấu hình token Google ({type(error).__name__})"
+    return type(error).__name__
+
+
 def _token(rejected: str | None = None) -> str:
     """Refresh once on 401, without overwriting the shared CLI's credentials."""
-    global _access
+    global _access, _token_error
     with _auth_lock:
         if _access and _access != rejected:
             return _access
         try:
-            saved = cloud or json.loads((BASE.parent / "token.json").read_text(encoding="utf-8"))
+            if cloud is not None:
+                saved = cloud
+            else:
+                raw = (BASE.parent / "token.json").read_text(encoding="utf-8")
+                if not raw.strip():
+                    raise ValueError("empty token.json")
+                saved = json.loads(raw)
+            if not isinstance(saved, dict):
+                raise ValueError("token config is not an object")
             if saved.get("access_token") and rejected is None:
                 _access = saved["access_token"]
             else:
+                missing = [key for key in ("client_id", "client_secret", "refresh_token") if not saved.get(key)]
+                if missing:
+                    raise KeyError(", ".join(missing))
                 data = {key: saved[key] for key in ("client_id", "client_secret", "refresh_token")}
                 response = _client.post("https://oauth2.googleapis.com/token",
                                         data={**data, "grant_type": "refresh_token"})
                 response.raise_for_status()
                 _access = response.json()["access_token"]
+            _token_error = None
             return _access
-        except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError):
-            raise HTTPException(503, "Cần kết nối lại tài khoản Google Drive.") from None
+        except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError) as error:
+            reason = _describe_token_error(error)
+            _token_error = reason
+            raise HTTPException(503, f"Cần kết nối lại tài khoản Google Drive ({reason}).") from None
+
+
+def check_token() -> tuple[bool, str | None]:
+    """Verify Google OAuth token is usable. Returns (ok, error_reason)."""
+    try:
+        token = _token()
+        if not token:
+            return False, _token_error or "không nhận được access_token từ Google"
+        return True, None
+    except HTTPException as error:
+        return False, _token_error or str(error.detail)
 
 
 def _request(path: str, params: dict, *, binary: bool = False):
