@@ -60,6 +60,7 @@ _UNAVAILABLE_HIDDEN_MARKERS = (
     "is hidden",
     "are hidden",
     "không khả dụng",
+    "không có sẵn",
     "bị ẩn",
     "video không phát được",
 )
@@ -74,6 +75,7 @@ _CONSENT_MARKERS = (
 _GEO_BLOCKED_MARKERS = (
     "not made this video available in your country",
     "không khả dụng ở quốc gia",
+    "không có sẵn ở quốc gia",
     "chặn ở quốc gia",
 )
 
@@ -241,7 +243,11 @@ def _parse_lockup_view_model(model: dict) -> dict | None:
     if not re.fullmatch(r"[\w-]{11}", video_id):
         return None
     meta_title = model.get("metadata", {}).get("lockupMetadataViewModel", {}).get("title")
-    title = _text(meta_title)
+    if isinstance(meta_title, dict) and isinstance(meta_title.get("runs"), list) and meta_title["runs"]:
+        parts = [str(run.get("text") or "") for run in meta_title["runs"] if isinstance(run, dict)]
+        title = "".join(parts).replace("\u00a0", " ").strip()
+    else:
+        title = _text(meta_title)
     if not title or _normalize(title) in _DELETED_TITLES:
         return None
     return {"id": video_id, "title": title}
@@ -373,12 +379,11 @@ def _playlist_not_found(playlist_id: str, detail: str) -> httpx.HTTPStatusError:
 
 def _video_still_exists(video_id: str, client: httpx.Client) -> bool:
     """Kiểm tra nhanh qua oEmbed xem video có còn tồn tại trên YouTube hay chỉ bị chặn vùng."""
+    params = {"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"}
     try:
-        response = client.get(
-            OEMBED_URL,
-            params={"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"},
-            headers=HEADERS,
-        )
+        response = client.get(OEMBED_URL, params=params, headers=HEADERS)
+        if response.status_code == 403:
+            response = client.get(OEMBED_URL, params=params, headers={"Cookie": HEADERS["Cookie"]})
     except httpx.HTTPError:
         return False
     if response.status_code == 200:
@@ -439,7 +444,7 @@ def fetch_playlist_details(playlist: dict, client: httpx.Client) -> dict:
     playlist_id = playlist["id"]
     response = client.get(
         PLAYLIST_URL,
-        params={"list": playlist_id, "hl": "vi", "gl": "VN"},
+        params={"list": playlist_id, "hl": "en", "gl": "VN"},
         headers=HEADERS,
         follow_redirects=True,
     )
