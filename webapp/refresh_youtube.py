@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -71,6 +72,8 @@ def fetch(misses, *, client_factory=None):
                     oauth_disabled_reason=oauth_disabled_reason,
                 )
                 modes_used.add(mode)
+                if mode == "public":
+                    time.sleep(0.15)
                 if err and oauth_error is None:
                     oauth_error = err
                     oauth_disabled_reason = err

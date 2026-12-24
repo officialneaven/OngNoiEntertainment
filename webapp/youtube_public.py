@@ -1,6 +1,7 @@
 """Đọc danh sách phát YouTube công khai trực tiếp mà không cần OAuth hay API key."""
 import json
 import re
+import time
 import unicodedata
 
 import httpx
@@ -14,7 +15,8 @@ HEADERS = {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     ),
-    "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9,vi;q=0.8",
     "Cookie": "SOCS=CAI; CONSENT=YES+cb.20210328-17-p0.en+FX+419",
 }
 
@@ -436,27 +438,39 @@ def _restore_region_hidden_items(old_items: list[dict], new_items: list[dict], c
     return restored
 
 
+def _get_playlist_page(playlist_id: str, client: httpx.Client) -> tuple[httpx.Response, str, str, str, dict | None]:
+    last = None
+    for attempt in range(2):
+        if attempt:
+            time.sleep(1.0)
+        response = client.get(
+            PLAYLIST_URL,
+            params={"list": playlist_id, "hl": "en", "gl": "VN"},
+            headers=HEADERS,
+            follow_redirects=True,
+        )
+        response.raise_for_status()
+        html = response.text or ""
+        title = _html_title(html)
+        final_url = str(response.url)
+        data = extract_yt_initial_data(html)
+        last = (response, html, title, final_url, data)
+        if isinstance(data, dict) or "consent.youtube.com" in final_url:
+            return last
+    return last
+
+
 def fetch_playlist_details(playlist: dict, client: httpx.Client) -> dict:
     """Đọc playlist công khai từ YouTube.
 
     Trả về dict: {items, has_hidden_unavailable, reported_count}.
     """
     playlist_id = playlist["id"]
-    response = client.get(
-        PLAYLIST_URL,
-        params={"list": playlist_id, "hl": "en", "gl": "VN"},
-        headers=HEADERS,
-        follow_redirects=True,
-    )
-    response.raise_for_status()
-    html = response.text or ""
-    title = _html_title(html)
-    final_url = str(response.url)
+    response, html, title, final_url, data = _get_playlist_page(playlist_id, client)
 
     if "consent.youtube.com" in final_url or any(m in _normalize(title) for m in _CONSENT_MARKERS):
-        raise RuntimeError(f"YouTube trả trang xác nhận consent/bot thay vì playlist ({playlist_id}).")
+        raise RuntimeError(f"YouTube trả trang xác nhận consent/bot thay vì playlist ({playlist_id}, title={title!r}).")
 
-    data = extract_yt_initial_data(html)
     alerts: list[str] = []
     if isinstance(data, dict):
         _collect_alert_texts(data, alerts)
@@ -471,8 +485,10 @@ def fetch_playlist_details(playlist: dict, client: httpx.Client) -> dict:
 
     if not isinstance(data, dict):
         if any(m in _normalize(html[:4000]) for m in _CONSENT_MARKERS):
-            raise RuntimeError(f"YouTube chặn truy cập tự động khi đọc playlist ({playlist_id}).")
-        raise RuntimeError(f"Không tìm thấy ytInitialData của playlist YouTube ({playlist_id}).")
+            raise RuntimeError(f"YouTube chặn truy cập tự động khi đọc playlist ({playlist_id}, title={title!r}).")
+        raise RuntimeError(
+            f"Không tìm thấy ytInitialData của playlist YouTube ({playlist_id}, status={response.status_code}, title={title!r}, len={len(html)})."
+        )
 
     videos, continuations, found_list = _extract_playlist_list(data)
     reported_count = _extract_reported_count(data)
