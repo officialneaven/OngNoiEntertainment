@@ -163,7 +163,7 @@ def _collect_alert_texts(node, out: list[str]) -> None:
             elif key == "alerts" and isinstance(value, list):
                 for item in value:
                     _collect_alert_texts(item, out)
-            elif key in ("contents", "header", "metadata") and isinstance(value, (dict, list)):
+            elif key in ("contents", "header", "metadata", "sidebar") and isinstance(value, (dict, list)):
                 _collect_alert_texts(value, out)
     elif isinstance(node, list):
         for item in node:
@@ -384,10 +384,13 @@ def _video_still_exists(video_id: str, client: httpx.Client) -> bool:
     params = {"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"}
     try:
         response = client.get(OEMBED_URL, params=params, headers=HEADERS)
-        if response.status_code == 403:
+        if response.status_code in (403, 429):
             response = client.get(OEMBED_URL, params=params, headers={"Cookie": HEADERS["Cookie"]})
     except httpx.HTTPError:
-        return False
+        return True
+    if response.status_code in (403, 429) or response.status_code >= 500:
+        # Bị giới hạn tạm thời trên runner — giữ video cũ an toàn, không xoá nhầm.
+        return True
     if response.status_code == 200:
         try:
             body = response.json()
