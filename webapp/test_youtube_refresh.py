@@ -129,6 +129,77 @@ class YouTubePublicTest(unittest.TestCase):
             ],
         )
 
+    def test_fetch_public_playlist_lockup_view_model_layout(self):
+        def lockup(vid: str, title: str, content_type: str = "LOCKUP_CONTENT_TYPE_VIDEO") -> dict:
+            return {
+                "lockupViewModel": {
+                    "contentId": vid,
+                    "contentType": content_type,
+                    "metadata": {
+                        "lockupMetadataViewModel": {
+                            "title": {"content": title}
+                        }
+                    },
+                }
+            }
+
+        data = {
+            "contents": {
+                "twoColumnBrowseResultsRenderer": {
+                    "tabs": [{
+                        "tabRenderer": {
+                            "selected": True,
+                            "content": {
+                                "sectionListRenderer": {
+                                    "contents": [{
+                                        "itemSectionRenderer": {
+                                            "contents": [
+                                                lockup("a5G8QotQkO4", "Em ơi Hà Nội phố (Hồng Nhung)"),
+                                                lockup("PL_NOT_A_VID", "Playlist khác", "LOCKUP_CONTENT_TYPE_PLAYLIST"),
+                                                lockup("KHFA6WHXJu0", "Video đã bị xóa"),
+                                                lockup("7v9ABoXp0oo", "Một Ngày Mùa Đông - Mỹ Tâm"),
+                                            ]
+                                        }
+                                    }]
+                                }
+                            }
+                        }
+                    }]
+                }
+            },
+            "header": {
+                "pageHeaderRenderer": {
+                    "pageTitle": "nhac viet nam",
+                    "content": {
+                        "pageHeaderViewModel": {
+                            "metadata": {
+                                "contentMetadataViewModel": {
+                                    "metadataRows": [
+                                        {"metadataParts": [{"text": {"content": "nhac viet nam"}}]},
+                                        {"metadataParts": [{"text": {"content": "2 bài hát"}}]},
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                }
+            },
+        }
+        playlist = {
+            "id": "PLAI8qjtG_Upg",
+            "name": "Nhạc Việt Nam",
+            "items": [{"id": "a5G8QotQkO4", "title": "Em ơi Hà Nội phố (Hồng Nhung)", "poster": "/static/vn.jpg"}],
+        }
+        with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, text=_yt_html(data)))) as client:
+            result = youtube_public.fetch_playlist(playlist, client)
+        self.assertEqual(
+            result,
+            [
+                {"id": "a5G8QotQkO4", "title": "Em ơi Hà Nội phố (Hồng Nhung)", "poster": "/static/vn.jpg"},
+                {"id": "7v9ABoXp0oo", "title": "Một Ngày Mùa Đông - Mỹ Tâm"},
+            ],
+        )
+
     def test_fetch_public_playlist_pagination(self):
         extra_cfg = '<script>ytcfg.set({"INNERTUBE_API_KEY":"TEST_KEY","INNERTUBE_CLIENT_VERSION":"2.20261201.00.00"});</script>'
         page1 = _playlist_data([_video("VIDEO_ID_01", "Bài 1")], continuation_token="NEXT_TOK")

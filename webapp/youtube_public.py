@@ -1,7 +1,6 @@
 """Đọc danh sách phát YouTube công khai trực tiếp mà không cần OAuth hay API key."""
 import json
 import re
-import sys
 import unicodedata
 
 import httpx
@@ -145,13 +144,18 @@ def _html_title(html: str) -> str:
 
 
 def _collect_alert_texts(node, out: list[str]) -> None:
-    """Gom nội dung các thông báo (alerts / alertRenderer) trong ytInitialData."""
+    """Gom nội dung các thông báo (alerts / alertRenderer / messageRenderer) trong ytInitialData."""
     if isinstance(node, dict):
         for key, value in node.items():
-            if key in ("alertRenderer", "alertWithButtonRenderer") and isinstance(value, dict):
-                text = _text(value.get("text"))
-                if text:
-                    out.append(text)
+            if key in ("alertRenderer", "alertWithButtonRenderer", "messageRenderer", "backgroundPromoRenderer") and isinstance(value, dict):
+                for subkey in ("text", "title", "subtitle", "reason"):
+                    text = _text(value.get(subkey))
+                    if text:
+                        out.append(text)
+                if isinstance(value.get("body"), dict):
+                    text = _text(value["body"].get("text"))
+                    if text:
+                        out.append(text)
             elif key == "alerts" and isinstance(value, list):
                 for item in value:
                     _collect_alert_texts(item, out)
@@ -172,7 +176,6 @@ def _parse_video_count(text: str) -> int | None:
 
 def _extract_reported_count(data: dict) -> int | None:
     """Đọc tổng số video YouTube hiển thị trên trang playlist (nếu có)."""
-    header = data.get("header")
     candidates: list[str] = []
 
     def scan(node):
@@ -182,7 +185,8 @@ def _extract_reported_count(data: dict) -> int | None:
                     text = _text(value)
                     if text:
                         candidates.append(text)
-                elif key in ("contentMetadataViewModel", "metadataParts", "playlistSidebarRenderer", "stats", "byline"):
+                elif key in ("contentMetadataViewModel", "metadataRows", "metadataParts",
+                             "playlistSidebarRenderer", "stats", "byline"):
                     if isinstance(value, list):
                         for part in value:
                             if isinstance(part, dict) and "text" in part:
@@ -193,13 +197,13 @@ def _extract_reported_count(data: dict) -> int | None:
                                 scan(part)
                     else:
                         scan(value)
-                elif key in ("playlistHeaderRenderer", "pageHeaderViewModel", "header", "sidebar"):
+                elif key in ("playlistHeaderRenderer", "pageHeaderRenderer", "pageHeaderViewModel", "header", "sidebar"):
                     scan(value)
         elif isinstance(node, list):
             for item in node:
                 scan(item)
 
-    scan(header)
+    scan(data.get("header"))
     scan(data.get("sidebar"))
     for text in candidates:
         count = _parse_video_count(text)
@@ -218,47 +222,96 @@ def _parse_video_renderer(renderer: dict) -> dict | None:
     return {"id": video_id, "title": title}
 
 
-def _extract_playlist_list(data: dict) -> tuple[list[dict], list[str], bool]:
-    """Tìm playlistVideoListRenderer trong phần nội dung chính (bỏ qua sidebar gợi ý).
+def _parse_lockup_view_model(model: dict) -> dict | None:
+    """Định dạng playlist mới của YouTube (2025–2026): lockupViewModel."""
+    content_type = str(model.get("contentType") or "").strip()
+    if content_type and content_type != "LOCKUP_CONTENT_TYPE_VIDEO":
+        return None
+    video_id = str(model.get("contentId") or "").strip()
+    if not re.fullmatch(r"[\w-]{11}", video_id):
+        watch_ep = (
+            model.get("rendererContext", {})
+            .get("commandContext", {})
+            .get("onTap", {})
+            .get("innertubeCommand", {})
+            .get("watchEndpoint", {})
+        )
+        if isinstance(watch_ep, dict):
+            video_id = str(watch_ep.get("videoId") or "").strip()
+    if not re.fullmatch(r"[\w-]{11}", video_id):
+        return None
+    meta_title = model.get("metadata", {}).get("lockupMetadataViewModel", {}).get("title")
+    title = _text(meta_title)
+    if not title or _normalize(title) in _DELETED_TITLES:
+        return None
+    return {"id": video_id, "title": title}
 
-    Trả về (videos, continuation_tokens, found_list_renderer).
-    """
+
+def _consume_items(items: list, videos: list[dict], continuations: list[str]) -> bool:
+    found = False
+    for entry in items:
+        if not isinstance(entry, dict):
+            continue
+        video_node = entry.get("playlistVideoRenderer")
+        if isinstance(video_node, dict):
+            found = True
+            parsed = _parse_video_renderer(video_node)
+            if parsed:
+                videos.append(parsed)
+        lockup_node = entry.get("lockupViewModel")
+        if isinstance(lockup_node, dict):
+            found = True
+            parsed = _parse_lockup_view_model(lockup_node)
+            if parsed:
+                videos.append(parsed)
+        cont_node = entry.get("continuationItemRenderer")
+        if isinstance(cont_node, dict):
+            token = (
+                cont_node.get("continuationEndpoint", {})
+                .get("continuationCommand", {})
+                .get("token")
+            )
+            if isinstance(token, str) and token:
+                continuations.append(token)
+    return found
+
+
+def _extract_playlist_list(data: dict) -> tuple[list[dict], list[str], bool]:
+    """Đọc danh sách video từ nội dung chính của playlist YouTube (hỗ trợ cả playlistVideoRenderer và lockupViewModel)."""
     videos: list[dict] = []
     continuations: list[str] = []
     found = False
 
-    def consume_renderer(list_renderer: dict) -> None:
+    def consume_container(container: dict) -> None:
         nonlocal found
-        found = True
-        contents = list_renderer.get("contents")
-        if not isinstance(contents, list):
-            return
-        for entry in contents:
-            if not isinstance(entry, dict):
-                continue
-            video_node = entry.get("playlistVideoRenderer")
-            if isinstance(video_node, dict):
-                parsed = _parse_video_renderer(video_node)
-                if parsed:
-                    videos.append(parsed)
-            cont_node = entry.get("continuationItemRenderer")
-            if isinstance(cont_node, dict):
-                token = (
-                    cont_node.get("continuationEndpoint", {})
-                    .get("continuationCommand", {})
-                    .get("token")
-                )
-                if isinstance(token, str) and token:
-                    continuations.append(token)
+        contents = container.get("contents")
+        if isinstance(contents, list):
+            if _consume_items(contents, videos, continuations):
+                found = True
 
     def walk_main(node) -> None:
+        nonlocal found
         if isinstance(node, dict):
             if "playlistVideoListRenderer" in node and isinstance(node["playlistVideoListRenderer"], dict):
-                consume_renderer(node["playlistVideoListRenderer"])
+                consume_container(node["playlistVideoListRenderer"])
                 return
-            for key in ("contents", "tabs", "tabRenderer", "content", "sectionListRenderer",
-                        "itemSectionRenderer", "twoColumnBrowseResultsRenderer",
-                        "singleColumnBrowseResultsRenderer", "continuationItems"):
+            if "itemSectionRenderer" in node and isinstance(node["itemSectionRenderer"], dict):
+                before = len(videos)
+                consume_container(node["itemSectionRenderer"])
+                if len(videos) == before:
+                    walk_main(node["itemSectionRenderer"].get("contents"))
+                return
+            if "sectionListRenderer" in node and isinstance(node["sectionListRenderer"], dict):
+                sec_contents = node["sectionListRenderer"].get("contents")
+                if isinstance(sec_contents, list):
+                    if _consume_items(sec_contents, videos, continuations):
+                        found = True
+                    for item in sec_contents:
+                        walk_main(item)
+                return
+            for key in ("contents", "tabs", "tabRenderer", "content",
+                        "twoColumnBrowseResultsRenderer", "singleColumnBrowseResultsRenderer",
+                        "continuationItems"):
                 if key in node:
                     walk_main(node[key])
         elif isinstance(node, list):
@@ -272,7 +325,8 @@ def _extract_playlist_list(data: dict) -> tuple[list[dict], list[str], bool]:
             if isinstance(appended, dict):
                 items = appended.get("continuationItems")
                 if isinstance(items, list):
-                    consume_renderer({"contents": items})
+                    if _consume_items(items, videos, continuations):
+                        found = True
     return videos, continuations, found
 
 
@@ -350,9 +404,8 @@ def _video_still_exists(video_id: str, client: httpx.Client) -> bool:
 
 def _restore_region_hidden_items(old_items: list[dict], new_items: list[dict], client: httpx.Client) -> list[dict]:
     """Giữ lại video cũ bị YouTube ẩn trên IP chạy script (chặn vùng), vẫn đặt đúng vị trí."""
-    new_ids = {item["id"] for item in new_items}
-    old_pos = {item["id"]: idx for idx, item in enumerate(old_items) if isinstance(item, dict) and item.get("id")}
     restored = list(new_items)
+    new_ids = {item["id"] for item in restored}
     missing = [
         (idx, item)
         for idx, item in enumerate(old_items)
@@ -441,22 +494,6 @@ def fetch_playlist_details(playlist: dict, client: httpx.Client) -> dict:
     )
     if not found_list and not has_playlist_meta and not videos:
         raise RuntimeError(f"Không đọc được cấu trúc playlist YouTube ({playlist_id}).")
-    if not videos:
-        try:
-            sec = data["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"]
-        except Exception:
-            sec = None
-        def deep(obj, depth=0):
-            if depth > 12:
-                return "..."
-            if isinstance(obj, dict):
-                return {k: deep(v, depth + 1) for k, v in list(obj.items())[:12]}
-            if isinstance(obj, list):
-                return ([deep(obj[0], depth + 1), f"len={len(obj)}"] if obj else [])
-            if isinstance(obj, str):
-                return obj[:100]
-            return type(obj).__name__
-        print("::error title=DEBUG_SEC::" + json.dumps(deep(sec), ensure_ascii=False).replace("\n", " ")[:3500], file=sys.stderr)
 
     return {
         "items": videos,
