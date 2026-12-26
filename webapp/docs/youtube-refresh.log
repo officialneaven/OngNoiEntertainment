@@ -20,3 +20,4 @@ For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/St
 2026-12-25 03:37 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 136 video, 1 playlist đổi, đã ghi static/youtube.json
 2026-12-25 12:44 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 136 video, 0 playlist đổi, không đổi
 2026-12-25 20:18 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 136 video, 0 playlist đổi, không đổi
+2026-12-26 00:42 UTC OK (công khai, OAuth lỗi: Google OAuth từ chối làm mới token (HTTP 400: invalid_grant: Token has been expired or revoked.)): 18 playlist, 136 video, 0 playlist đổi, không đổi
