@@ -79,7 +79,7 @@ Thiếu tệp trong `onnx_int8` thì dịch vụ tự quay về `onnx_update` (f
 Tệp này đã có sẵn trên máy này và được chép kèm ở bước 2. Nội dung:
 
 - `APP_PORT`: cổng đã thêm ở mục Network.
-- `ONG_LIBRARY`: chuỗi base64 gồm `sources.json` và `token.json` gộp lại. App đọc thư mục sách và tự làm mới token Google, không cần `token.json`.
+- `ONG_LIBRARY`: chuỗi base64 gồm `sources.json` và `token.json` gộp lại. Token cần quyền `youtube` và `https://www.googleapis.com/auth/drive` (đọc + ghi) để tải sách lên thư mục "Sách của tôi" và sao chép/xóa sách. App tự làm mới token trước khi hết hạn; token mới được lưu vào `webapp/google-token.json` (không nằm trong git, quyền 600) và được dùng trước `ONG_LIBRARY` khi khởi động lại. Nếu Google từ chối làm mới, app báo "Phiên Google đã hết. Cần đăng nhập lại Google Drive." thay vì lỗi chung chung.
 - `ONG_TRUST_ALTARE=1`: cho phép tên miền `*.go.altare.global`.
 - `VIENEU_VOICE`, `VIENEU_PRECISION=int8`: xem phần mô hình giọng đọc ở mục 3.
 
@@ -104,6 +104,14 @@ python -c "import base64,json; print(base64.b64encode(json.dumps({**json.load(op
 Dán kết quả vào `ONG_LIBRARY=...` trong `config/altare.env`.
 
 Cách khác không dùng `ONG_LIBRARY`: chép `token.json` lên `/root/OngNoiEntertainment/token.json` và để `webapp/sources.json` cạnh mã nguồn, rồi để trống `ONG_LIBRARY`.
+
+### Cấp lại quyền Google (khi đổi quyền hoặc token bị thu hồi)
+
+1. Trên máy này, chạy `python yt_playlist.py auth`, chọn tài khoản và bấm **Cho phép** (scope hiện tại: YouTube + toàn bộ Drive đọc/ghi).
+2. Tạo lại chuỗi `ONG_LIBRARY` bằng lệnh Python ở trên và cập nhật dòng `ONG_LIBRARY=` trong `webapp/config/altare.env` (giữ kiểu xuống dòng LF).
+3. Chép `config/altare.env` lên sandbox, xóa `webapp/google-token.json` cũ nếu có, rồi khởi động lại tmux `ong`.
+4. Cập nhật secret `GOOGLE_TOKEN` trên GitHub bằng nội dung `token.json` mới (cho GitHub Action refresh playlist).
+5. Mở Cài đặt → Trạng thái dịch vụ: dòng **Google Drive** phải xanh; `GET /api/google/status` trả `{"ok": true, "canWrite": true}`.
 
 ## 5. Chạy
 

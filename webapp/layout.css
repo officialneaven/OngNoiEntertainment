@@ -2915,6 +2915,7 @@ span.football-player-position {
   min-height: var(--touch);
 }
 .library-title h1 { overflow-wrap: anywhere; }
+.library-title #upload-book { margin-left: auto; }
 .entry .open {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;

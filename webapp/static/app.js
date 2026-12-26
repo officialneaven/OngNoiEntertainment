@@ -543,6 +543,26 @@ async function runWatchdog() {
       if (ticket === watchdogTicket && ttsDot) ttsDot.className = 'watchdog-dot red'
     }
   }
+  const googleDot = $('#wd-google')
+  if (googleDot && !staticSite) {
+    googleDot.className = 'watchdog-dot'
+    googleDot.title = ''
+    try {
+      const r = await fetch('/api/google/status', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
+      })
+      const data = r.ok ? await r.json() : null
+      if (ticket === watchdogTicket && googleDot) {
+        googleDot.className = data?.ok ? 'watchdog-dot green' : 'watchdog-dot red'
+        if (data?.ok) {
+          if (data.canWrite === false) googleDot.title = 'Chưa có quyền ghi Drive. Cần cấp lại quyền Google.'
+        } else googleDot.title = data?.error || 'Không kết nối được Google.'
+      }
+    } catch {
+      if (ticket === watchdogTicket && googleDot) googleDot.className = 'watchdog-dot red'
+    }
+  }
   const engDot = $('#wd-engine')
   if (engDot) {
     engDot.className = 'watchdog-dot'
@@ -709,6 +729,8 @@ async function hostedSearch(term) {
 }
 if (staticSite) {
   $('#drive').hidden = $('#use-backup').closest('label').hidden = $('#book-cache').hidden = true
+  const googleRow = $('#wd-google')?.closest('.watchdog-row')
+  if (googleRow) googleRow.hidden = true
 }
 setupSearch(openResult, staticSite ? hostedSearch : undefined)
 const requested = location.hash === '#doc-sach' ? 'books' : stored('active-tab', 'hub')

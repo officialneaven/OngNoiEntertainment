@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -18,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from filelock import FileLock
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 import catalog
 import events
@@ -127,6 +129,67 @@ def playlists():
 @app.get("/api/sources")
 def sources():
     return {"mine": catalog.MYBOOK_FOLDER, "library": catalog.LIB_FOLDER, "media": catalog.ROOT_DRIVE_FOLDER}
+
+
+@app.get("/api/google/status")
+def google_status():
+    return catalog.google_status()
+
+
+@app.post("/api/books")
+async def upload_book(request: Request, name: str = Query(min_length=1, max_length=255)):
+    """Nhận tệp sách từ trình duyệt rồi tải lên thư mục Sách của tôi trên Drive."""
+    name = catalog.validate_book_name(name)
+    limit = catalog._LIMIT
+    length = request.headers.get("content-length", "")
+    if length.isdigit() and int(length) > limit:
+        raise HTTPException(413, "Tệp lớn hơn 96 MB. Hãy mở trên Google Drive.")
+    temp_dir = DATA / "tmp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    handle, temp_name = tempfile.mkstemp(dir=temp_dir, prefix="book-", suffix=".part")
+    os.close(handle)
+    temp = Path(temp_name)
+    written = 0
+    try:
+        with temp.open("wb") as out:
+            async for chunk in request.stream():
+                written += len(chunk)
+                if written > limit:
+                    raise HTTPException(413, "Tệp lớn hơn 96 MB. Hãy mở trên Google Drive.")
+                out.write(chunk)
+        if not written:
+            raise HTTPException(400, "Tệp rỗng.")
+        meta = await run_in_threadpool(catalog.upload_to_mine, temp, name)
+    finally:
+        temp.unlink(missing_ok=True)
+    data = {k: meta.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")}
+    data["isFolder"] = False
+    update("shelf", meta["id"], data)
+    return data
+
+
+class BookName(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+
+
+@app.patch("/api/books/{file_id}")
+def rename_book(file_id: str, body: BookName):
+    meta = catalog.rename_in_mine(file_id, body.name)
+    clear_file_cache(file_id)
+    data = {k: meta.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")}
+    data["isFolder"] = False
+    shelf = load("shelf")
+    if file_id in shelf:
+        update("shelf", file_id, {**shelf[file_id], **data})
+    return data
+
+
+@app.delete("/api/books/{file_id}")
+def delete_book(file_id: str):
+    catalog.delete_from_mine(file_id)
+    clear_file_cache(file_id)
+    update("shelf", file_id, None)
+    return {"ok": True}
 
 
 @app.get("/api/drive/list")
@@ -487,15 +550,11 @@ def pin(file_id: str):
     file = catalog.get_file(file_id)
     if file["isFolder"]:
         raise HTTPException(400, "Chỉ thêm từng sách vào tủ.")
-    # Clone the file into the user's own Drive folder so they have full CRUD.
-    # Fall back to the original reference if copying is unavailable (e.g. tests).
-    try:
-        copied = catalog.copy_to_mine(file_id)
-        data = {k: copied.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")}
-        data["originalId"] = file_id
-        return update("shelf", copied["id"], data)
-    except Exception:
-        return update("shelf", file_id, {k: file.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")})
+    # Copy the book into the user's own Drive folder so it can be edited or deleted there.
+    copied = catalog.copy_to_mine(file_id)
+    data = {k: copied.get(k) for k in ("id", "name", "mimeType", "size", "isFolder")}
+    data["originalId"] = file_id
+    return update("shelf", copied["id"], data)
 
 
 @app.delete("/api/shelf/{file_id}")

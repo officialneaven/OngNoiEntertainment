@@ -1,6 +1,8 @@
 """Read-only catalogue for the family library and its Drive video backup."""
 import base64
 import json
+import logging
+import mimetypes
 import os
 import re
 import threading
@@ -9,6 +11,7 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from queue import Queue
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import HTTPException
@@ -31,12 +34,27 @@ if not cloud:
     _ROOTS.add(ROOT_DRIVE_FOLDER)
 _FOLDER = "application/vnd.google-apps.folder"
 _FILES = "https://www.googleapis.com/drive/v3/files"
+_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
+_UPLOAD_CHUNK = 8 * 1024 * 1024
 _LIMIT = 96 * 1024 * 1024
 _TTL = 1800
+TOKEN_URI = "https://oauth2.googleapis.com/token"
+DATA = Path(os.getenv("ONG_DATA_DIR") or BASE)
+TOKEN_FILE = DATA / "google-token.json"
+AUTH_DEAD = "Phiên Google đã hết. Cần đăng nhập lại Google Drive."
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
+BOOK_EXTENSIONS = {
+    "pdf", "epub", "mobi", "cbz", "xps", "png", "jpeg", "gif", "tiff", "bmp",
+    "txt", "md", "html", "docx", "odt", "fb2",
+    "prc", "azw", "azw3", "jpg", "tif", "htm", "xhtml",
+}
+LOGGER = logging.getLogger("ong.google")
 _client = httpx.Client(timeout=httpx.Timeout(30, connect=8))
-_auth_lock = threading.Lock()
+_auth_lock = threading.RLock()
 _access = None
-_token_error: str | None = None
+_expires = 0.0
+_saved = None
+_dead = None
 
 
 @lru_cache(maxsize=1)
@@ -45,82 +63,151 @@ def playlists() -> list[dict]:
     return _config("playlists")
 
 
-def _describe_token_error(error: Exception) -> str:
-    """Return a safe Vietnamese description of why Google OAuth failed (never leaks secrets)."""
-    if isinstance(error, HTTPException):
-        return str(error.detail)
-    if isinstance(error, FileNotFoundError):
-        return "thiếu tệp token.json hoặc biến GOOGLE_TOKEN / ONG_LIBRARY"
-    if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
-        return "token.json / GOOGLE_TOKEN / ONG_LIBRARY rỗng hoặc không phải JSON hợp lệ"
-    if isinstance(error, KeyError):
-        return f"thiếu trường bắt buộc {error} trong cấu hình token Google"
-    if isinstance(error, httpx.HTTPStatusError):
-        status = error.response.status_code
-        code = ""
-        desc = ""
+def _read_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+
+
+def _base_token() -> dict:
+    if cloud:
+        return dict(cloud)
+    data = _read_json(BASE.parent / "token.json")
+    if not isinstance(data, dict) or not data.get("client_id"):
+        raise HTTPException(503, "Chưa cấu hình tài khoản Google. Cần chạy lại đăng nhập Google.")
+    return data
+
+
+def _load_saved() -> dict:
+    global _saved
+    with _auth_lock:
+        if _saved is None:
+            data = _base_token()
+            runtime = _read_json(TOKEN_FILE)
+            if isinstance(runtime, dict):
+                for key in ("access_token", "refresh_token", "expires_at", "scope"):
+                    if runtime.get(key):
+                        data[key] = runtime[key]
+            _saved = data
+        return _saved
+
+
+def _persist(data: dict) -> None:
+    small = {key: data.get(key) for key in ("access_token", "refresh_token", "expires_at", "scope")
+             if data.get(key) is not None}
+    try:
+        path = Path(TOKEN_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(small, ensure_ascii=False, indent=1), encoding="utf-8")
         try:
-            body = error.response.json()
-            if isinstance(body, dict):
-                code = str(body.get("error") or "").strip()
-                desc = str(body.get("error_description") or "").strip()
-        except ValueError:
+            os.chmod(temp, 0o600)
+        except OSError:
             pass
-        detail = ": ".join(part for part in (code, desc) if part)[:160]
-        if detail:
-            return f"Google OAuth từ chối làm mới token (HTTP {status}: {detail})"
-        return f"Google OAuth từ chối làm mới token (HTTP {status})"
-    if isinstance(error, httpx.RequestError):
-        return f"không kết nối được tới Google OAuth ({type(error).__name__})"
-    if isinstance(error, (OSError, TypeError, ValueError)):
-        return f"lỗi đọc cấu hình token Google ({type(error).__name__})"
-    return type(error).__name__
+        temp.replace(path)
+    except OSError:
+        LOGGER.warning("Không ghi được tệp token Google; token mới chỉ giữ trong bộ nhớ.")
+
+
+def _refresh(data: dict) -> str:
+    global _access, _expires, _dead
+    fields = {key: data.get(key) for key in ("client_id", "client_secret", "refresh_token")}
+    if not all(fields.values()):
+        missing = ", ".join(key for key, value in fields.items() if not value)
+        _dead = f"Chưa có đủ thông tin đăng nhập Google (thiếu {missing}). Cần đăng nhập lại Google Drive."
+        raise HTTPException(401, _dead)
+    try:
+        response = _client.post(TOKEN_URI, data={**fields, "grant_type": "refresh_token"}, timeout=30)
+    except httpx.HTTPError:
+        LOGGER.warning("Không kết nối được Google để làm mới token.")
+        raise HTTPException(503, "Chưa kết nối được Google. Vui lòng thử lại.") from None
+    if response.status_code in (400, 401):
+        error = ""
+        try:
+            error = str(response.json().get("error") or "")
+        except (ValueError, AttributeError):
+            pass
+        _dead = f"{AUTH_DEAD} ({error})" if error else AUTH_DEAD
+        LOGGER.warning("Google không chấp nhận refresh token (%s).", error or response.status_code)
+        raise HTTPException(401, _dead) from None
+    if response.status_code in (429, 500, 502, 503, 504):
+        LOGGER.warning("Google tạm thời lỗi khi làm mới token (%s).", response.status_code)
+        raise HTTPException(503, "Google đang bận. Vui lòng thử lại.")
+    if response.status_code != 200:
+        LOGGER.warning("Không làm mới được token Google (%s).", response.status_code)
+        raise HTTPException(503, "Chưa làm mới được quyền Google. Vui lòng thử lại.")
+    try:
+        payload = response.json()
+        token = str(payload["access_token"])
+        expires_in = int(payload.get("expires_in", 3600))
+    except (ValueError, KeyError, TypeError):
+        LOGGER.warning("Google trả về dữ liệu làm mới token không hợp lệ.")
+        raise HTTPException(503, "Google trả về dữ liệu không hợp lệ. Vui lòng thử lại.") from None
+    data["access_token"] = token
+    data["expires_at"] = time.time() + max(0, expires_in)
+    if payload.get("refresh_token"):
+        data["refresh_token"] = payload["refresh_token"]
+    if payload.get("scope"):
+        data["scope"] = payload["scope"]
+    _access, _expires, _dead = token, data["expires_at"], None
+    _persist(data)
+    LOGGER.info("Đã làm mới token Google (còn %s giây).", expires_in)
+    return token
 
 
 def _token(rejected: str | None = None) -> str:
-    """Refresh once on 401, without overwriting the shared CLI's credentials."""
-    global _access, _token_error
+    """Refresh before expiry, and once more on 401. Persist the new token locally."""
+    global _access, _expires
     with _auth_lock:
-        if _access and _access != rejected:
+        data = _load_saved()
+        if _dead:
+            raise HTTPException(401, _dead)
+        now = time.time()
+        if _access and _access != rejected and _expires - 60 > now:
             return _access
+        stored = data.get("access_token")
         try:
-            if cloud is not None:
-                saved = cloud
-            else:
-                raw = (BASE.parent / "token.json").read_text(encoding="utf-8")
-                if not raw.strip():
-                    raise ValueError("empty token.json")
-                saved = json.loads(raw)
-            if not isinstance(saved, dict):
-                raise ValueError("token config is not an object")
-            if saved.get("access_token") and rejected is None:
-                _access = saved["access_token"]
-            else:
-                missing = [key for key in ("client_id", "client_secret", "refresh_token") if not saved.get(key)]
-                if missing:
-                    raise KeyError(", ".join(missing))
-                data = {key: saved[key] for key in ("client_id", "client_secret", "refresh_token")}
-                response = _client.post("https://oauth2.googleapis.com/token",
-                                        data={**data, "grant_type": "refresh_token"})
-                response.raise_for_status()
-                _access = response.json()["access_token"]
-            _token_error = None
-            return _access
-        except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError) as error:
-            reason = _describe_token_error(error)
-            _token_error = reason
-            raise HTTPException(503, f"Cần kết nối lại tài khoản Google Drive ({reason}).") from None
+            expires = float(data.get("expires_at") or 0)
+        except (TypeError, ValueError):
+            expires = 0
+        if stored and stored != rejected and expires - 60 > now:
+            _access, _expires = stored, expires
+            return stored
+        return _refresh(data)
 
 
 def check_token() -> tuple[bool, str | None]:
-    """Verify Google OAuth token is usable. Returns (ok, error_reason)."""
+    """Verify the Google token is usable. Returns (ok, reason)."""
     try:
         token = _token()
         if not token:
-            return False, _token_error or "không nhận được access_token từ Google"
+            return False, "Không nhận được access_token từ Google."
         return True, None
     except HTTPException as error:
-        return False, _token_error or str(error.detail)
+        return False, str(error.detail)
+
+
+def _scope_can_write(scope) -> bool | None:
+    if not scope:
+        return None
+    return DRIVE_SCOPE in str(scope).split()
+
+
+def google_status() -> dict:
+    try:
+        _token()
+    except HTTPException as error:
+        data = _saved or {}
+        return {"ok": False, "error": error.detail, "expiresIn": 0,
+                "canWrite": _scope_can_write(data.get("scope"))}
+    data = _saved or {}
+    try:
+        expires = float(data.get("expires_at") or 0)
+    except (TypeError, ValueError):
+        expires = 0
+    return {"ok": True, "expiresIn": max(0, int(expires - time.time())) if expires else None,
+            "canWrite": _scope_can_write(data.get("scope"))}
 
 
 def _request(path: str, params: dict, *, binary: bool = False):
@@ -463,33 +550,262 @@ def stream_media(file_id: str, byte_range: str | None):
             raise HTTPException(416 if response.status_code == 416 else 502, "Drive chưa phát được tệp này.")
 
 
+def _upload_error(response, fallback: str) -> None:
+    status = response.status_code
+    if status == 401:
+        raise HTTPException(401, AUTH_DEAD)
+    if status == 403:
+        body = response.text[:2000]
+        if "quotaExceeded" in body or "rateLimitExceeded" in body:
+            raise HTTPException(429, "Google Drive đã hết lượt hôm nay. Vui lòng thử lại sau.")
+        if any(key in body for key in ("insufficientPermissions", "insufficientFilePermissions",
+                                       "accessNotConfigured")):
+            raise HTTPException(403, "Tài khoản Google chưa có quyền ghi vào Drive. Cần cấp lại quyền đọc và ghi.")
+        raise HTTPException(403, "Google Drive không cho phép thao tác này.")
+    if status == 404:
+        raise HTTPException(404, "Không tìm thấy mục này trên Google Drive.")
+    if status in (429, 500, 502, 503, 504):
+        raise HTTPException(502, "Google Drive đang bận. Vui lòng thử lại.")
+    raise HTTPException(502, fallback)
+
+
+def validate_book_name(name: str) -> str:
+    name = re.sub(r"[\x00-\x1f\x7f]", "", str(name or "").replace("\\", "/").rsplit("/", 1)[-1]).strip()
+    if not name:
+        raise HTTPException(400, "Thiếu tên tệp.")
+    stem, dot, ext = name.rpartition(".")
+    if not dot or not stem.strip() or ext.lower() not in BOOK_EXTENSIONS:
+        raise HTTPException(400, "Định dạng tệp này chưa đọc được trong app.")
+    if len(name) > 240:
+        name = stem[:240 - len(ext) - 1] + "." + ext
+    return name
+
+
+def _unique_name(name: str, items: list[dict]) -> str:
+    taken = {item["name"].casefold() for item in items if not item.get("isFolder")}
+    if name.casefold() not in taken:
+        return name
+    stem, ext = name.rsplit(".", 1) if "." in name else (name, "")
+    for count in range(2, 1000):
+        candidate = "%s (%d)%s" % (stem, count, "." + ext if ext else "")
+        if candidate.casefold() not in taken:
+            return candidate
+    raise HTTPException(409, "Có quá nhiều tệp trùng tên trong Sách của tôi.")
+
+
+def _upload_location(value: str) -> str:
+    parts = urlsplit(value or "")
+    if parts.scheme != "https" or not (parts.hostname or "").endswith("googleapis.com"):
+        raise HTTPException(502, "Google Drive trả về địa chỉ tải lên không hợp lệ.")
+    return value
+
+
+def _inside_mine(file_id: str) -> bool:
+    node = _id(file_id)
+    seen = set()
+    while node not in seen and len(seen) < 64:
+        seen.add(node)
+        meta = _request("/" + node, {"fields": "id,parents,trashed"})
+        if meta.get("trashed"):
+            return False
+        parents = meta.get("parents") or []
+        if MYBOOK_FOLDER in parents:
+            return True
+        if not parents:
+            return False
+        node = _id(parents[0])
+    return False
+
+
+def upload_to_mine(path: Path, name: str) -> dict:
+    """Upload one book file into 'Sách của tôi' with a resumable Drive upload."""
+    name = validate_book_name(name)
+    size = Path(path).stat().st_size
+    if not size:
+        raise HTTPException(400, "Tệp rỗng.")
+    if size > _LIMIT:
+        raise HTTPException(413, "Tệp lớn hơn 96 MB. Hãy mở trên Google Drive.")
+    _cache.pop(MYBOOK_FOLDER, None)
+    name = _unique_name(name, _children(MYBOOK_FOLDER))
+    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    token = _token()
+    session = None
+    for attempt in range(2):
+        try:
+            session = _client.post(
+                _UPLOAD,
+                params={"uploadType": "resumable", "fields": "id,name,mimeType,size"},
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "X-Upload-Content-Type": mime,
+                    "X-Upload-Content-Length": str(size),
+                },
+                json={"name": name, "parents": [MYBOOK_FOLDER]},
+                timeout=60,
+            )
+        except httpx.HTTPError:
+            raise HTTPException(502, "Chưa kết nối được Google Drive. Vui lòng thử lại.") from None
+        if session.status_code == 401 and not attempt:
+            token = _token(token)
+            continue
+        break
+    if session.status_code != 200:
+        _upload_error(session, "Chưa bắt đầu được phiên tải lên Drive.")
+    location = _upload_location(session.headers.get("location", ""))
+    offset = 0
+    meta = None
+    with Path(path).open("rb") as stream:
+        while offset < size:
+            stream.seek(offset)
+            chunk = stream.read(_UPLOAD_CHUNK)
+            if not chunk:
+                break
+            end = offset + len(chunk) - 1
+            response = None
+            for attempt in range(4):
+                try:
+                    response = _client.put(
+                        location,
+                        content=chunk,
+                        headers={
+                            "Authorization": "Bearer " + token,
+                            "Content-Type": mime,
+                            "Content-Length": str(len(chunk)),
+                            "Content-Range": "bytes %d-%d/%d" % (offset, end, size),
+                        },
+                        timeout=300,
+                    )
+                except httpx.HTTPError:
+                    if attempt == 3:
+                        raise HTTPException(502, "Mất kết nối khi tải sách lên Drive. Vui lòng thử lại.") from None
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                if response.status_code == 401 and attempt < 3:
+                    token = _token(token)
+                    continue
+                if response.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                break
+            if response.status_code == 308:
+                found = re.search(r"bytes=0-(\d+)", response.headers.get("range", ""))
+                offset = int(found.group(1)) + 1 if found else end + 1
+                continue
+            if response.status_code in (200, 201):
+                meta = response.json()
+                break
+            _upload_error(response, "Chưa tải được sách lên Drive.")
+    if not meta or not meta.get("id"):
+        raise HTTPException(502, "Chưa tải xong sách lên Drive. Vui lòng thử lại.")
+    _cache.pop(MYBOOK_FOLDER, None)
+    result = {"id": meta["id"], "name": meta.get("name", name),
+              "mimeType": meta.get("mimeType", mime), "size": meta.get("size", str(size)),
+              "isFolder": False}
+    LOGGER.info("Đã tải sách %r lên Sách của tôi (%s).", result["name"], result["id"])
+    return result
+
+
+def rename_in_mine(file_id: str, name: str) -> dict:
+    file_id = _id(file_id)
+    name = validate_book_name(name)
+    info = get_file(file_id)
+    if info["isFolder"]:
+        raise HTTPException(400, "Chỉ đổi tên tệp sách.")
+    if not _inside_mine(file_id):
+        raise HTTPException(403, "Chỉ đổi tên được sách trong thư mục Sách của tôi.")
+    token = _token()
+    response = None
+    for attempt in range(2):
+        try:
+            response = _client.patch(
+                _FILES + "/" + file_id,
+                params={"fields": "id,name,mimeType,size"},
+                json={"name": name},
+                headers={"Authorization": "Bearer " + token},
+                timeout=30,
+            )
+        except httpx.HTTPError:
+            raise HTTPException(502, "Chưa kết nối được Google Drive. Vui lòng thử lại.") from None
+        if response.status_code == 401 and not attempt:
+            token = _token(token)
+            continue
+        break
+    if response.status_code != 200:
+        _upload_error(response, "Chưa đổi tên được sách trên Drive.")
+    meta = response.json()
+    _cache.pop(MYBOOK_FOLDER, None)
+    with _meta_lock:
+        _metadata.pop(file_id, None)
+    return {"id": file_id, "name": meta.get("name", name),
+            "mimeType": meta.get("mimeType", info["mimeType"]),
+            "size": meta.get("size", info.get("size")), "isFolder": False}
+
+
+def delete_from_mine(file_id: str) -> None:
+    file_id = _id(file_id)
+    info = get_file(file_id)
+    if info["isFolder"]:
+        raise HTTPException(400, "Chỉ xóa từng tệp sách.")
+    if not _inside_mine(file_id):
+        raise HTTPException(403, "Chỉ xóa được sách trong thư mục Sách của tôi.")
+    token = _token()
+    response = None
+    for attempt in range(2):
+        try:
+            response = _client.delete(
+                _FILES + "/" + file_id,
+                headers={"Authorization": "Bearer " + token},
+                timeout=30,
+            )
+        except httpx.HTTPError:
+            raise HTTPException(502, "Chưa kết nối được Google Drive. Vui lòng thử lại.") from None
+        if response.status_code == 401 and not attempt:
+            token = _token(token)
+            continue
+        break
+    if response.status_code not in (200, 204):
+        _upload_error(response, "Chưa xóa được sách trên Drive.")
+    _cache.pop(MYBOOK_FOLDER, None)
+    with _meta_lock:
+        _metadata.pop(file_id, None)
+
+
 def copy_to_mine(file_id: str) -> dict:
     """Copy a Drive file into the user's own 'sách của tôi' folder (full CRUD)."""
     info = get_file(file_id)
     if info["isFolder"]:
         raise HTTPException(400, "Chỉ sao chép từng sách.")
+    file_id = _id(file_id)
+    _cache.pop(MYBOOK_FOLDER, None)
+    try:
+        existing = _children(MYBOOK_FOLDER)
+    except HTTPException:
+        existing = []
+    for item in existing:
+        if item["name"] == info["name"] and (not info.get("size") or item.get("size") == info.get("size")):
+            return item
+    name = _unique_name(info["name"], existing)
     token = _token()
+    meta = None
     for attempt in range(2):
         try:
             response = _client.post(
-                _FILES + "/" + _id(file_id) + "/copy",
-                json={"name": info["name"], "parents": [MYBOOK_FOLDER]},
+                _FILES + "/" + file_id + "/copy",
+                params={"fields": "id,name,mimeType,size"},
+                json={"name": name, "parents": [MYBOOK_FOLDER]},
                 headers={"Authorization": "Bearer " + token},
+                timeout=60,
             )
-            status = response.status_code
-            if status == 401 and not attempt:
-                token = _token(token)
-                continue
-            if status in (403, 404):
-                raise HTTPException(404, "Không tìm thấy mục này hoặc chưa được chia sẻ.")
-            if status in (429, 500, 502, 503, 504) and not attempt:
-                time.sleep(0.6)
-                continue
-            response.raise_for_status()
-            meta = response.json()
-            break
         except httpx.HTTPError:
             raise HTTPException(502, "Chưa sao chép được. Vui lòng thử lại.") from None
-    return {"id": meta["id"], "name": meta.get("name", info["name"]),
+        if response.status_code == 401 and not attempt:
+            token = _token(token)
+            continue
+        break
+    if response.status_code != 200:
+        _upload_error(response, "Chưa sao chép được sách vào Sách của tôi.")
+    meta = response.json()
+    _cache.pop(MYBOOK_FOLDER, None)
+    return {"id": meta["id"], "name": meta.get("name", name),
             "mimeType": meta.get("mimeType", info["mimeType"]),
-            "size": meta.get("size", info["size"]), "isFolder": False}
+            "size": meta.get("size", info.get("size")), "isFolder": False}

@@ -184,6 +184,16 @@
           <div class="library-title">
             <button id="folder-up" class="square" aria-label="Thư mục cha" hidden><i data-icon="arrow-left"></i></button>
             <h1 id="heading">Sách của tôi</h1>
+            <button id="upload-book" class="outline" aria-label="Tải sách lên Sách của tôi" title="Tải sách lên Sách của tôi">
+              <i data-icon="upload"></i><span>Tải sách lên</span>
+            </button>
+            <input
+              id="book-file"
+              type="file"
+              hidden
+              multiple
+              accept=".epub,.pdf,.txt,.md,.html,.htm,.docx,.odt,.mobi,.azw,.azw3,.prc,.fb2,.cbz,.xps"
+            />
           </div>
           <div id="results" role="status"></div>
           <div id="folders" class="card-grid"></div>
@@ -379,6 +389,7 @@
         <h3>Trạng thái dịch vụ</h3>
         <div class="watchdog-row"><span>App server</span><span class="watchdog-dot green" id="wd-app">●</span></div>
         <div class="watchdog-row"><span>Giọng đọc (TTS)</span><span class="watchdog-dot" id="wd-tts">●</span></div>
+        <div class="watchdog-row"><span>Google Drive</span><span class="watchdog-dot" id="wd-google">●</span></div>
         <div class="watchdog-row"><span>Cờ tướng (engine)</span><span class="watchdog-dot" id="wd-engine">●</span></div>
         <button class="outline" id="watchdog-check">Kiểm tra lại</button>
       </section>

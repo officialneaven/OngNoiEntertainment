@@ -20,10 +20,10 @@ class ApplicationTest(unittest.TestCase):
         self.mark = dict(key='book_example_book', name='Mùa thu', page=4, offset=.75, position='Trang 5 / 7')
 
     def test_resume_survives_unpin(self):
-        with patch('catalog.get_file', return_value=self.book):
+        with patch('catalog.get_file', return_value=self.book), patch('catalog.copy_to_mine', return_value=self.book):
             self.client.put('/api/shelf/example_book').raise_for_status()
         self.client.post('/api/progress', json=self.mark).raise_for_status()
-        self.assertEqual(self.client.get('/api/shelf').json(), [self.book])
+        self.assertEqual(self.client.get('/api/shelf').json(), [{**self.book, 'originalId': 'example_book'}])
         self.client.delete('/api/shelf/example_book').raise_for_status()
         self.assertEqual(self.client.get('/api/shelf').json(), [])
         stored = self.client.get('/api/progress').json()[self.mark['key']]
@@ -131,6 +131,46 @@ class ApplicationTest(unittest.TestCase):
             spoof = {'host': 'sg-sgp11.altare.global:26825', 'x-forwarded-host': 'evil.example'}
             self.assertEqual(self.client.get('/api/sources', headers=spoof).status_code, 403)
         self.assertEqual(self.client.get('/api/sources', headers=proxy).status_code, 403)
+
+    def test_upload_book_streams_to_drive_and_adds_shelf(self):
+        meta = dict(id='uploaded_book', name='Mới.txt', size=5, mimeType='text/plain', isFolder=False)
+        seen = {}
+
+        def fake_upload(path, name):
+            seen['name'] = name
+            seen['data'] = Path(path).read_bytes()
+            return meta
+
+        with patch('catalog.upload_to_mine', side_effect=fake_upload):
+            response = self.client.post('/api/books', params={'name': 'Mới.txt'}, content=b'hello')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['id'], 'uploaded_book')
+        self.assertEqual(seen, {'name': 'Mới.txt', 'data': b'hello'})
+        self.assertEqual([f['id'] for f in self.client.get('/api/shelf').json()], ['uploaded_book'])
+        self.assertFalse(any((self.folder / 'tmp').glob('*')))
+
+    def test_upload_book_rejects_limits(self):
+        with patch('catalog._LIMIT', 4):
+            too_big = self.client.post('/api/books', params={'name': 'Lớn.txt'}, content=b'12345')
+            self.assertEqual(too_big.status_code, 413)
+        self.assertEqual(self.client.post('/api/books', params={'name': 'Rỗng.txt'}, content=b'').status_code, 400)
+        self.assertEqual(self.client.post('/api/books', params={'name': 'Tệp.exe'}, content=b'x').status_code, 400)
+        self.assertEqual(self.client.post('/api/books', content=b'x').status_code, 422)
+
+    def test_rename_and_delete_book(self):
+        meta = dict(id='uploaded_book', name='Đổi tên.txt', size=5, mimeType='text/plain', isFolder=False)
+        with patch('catalog.rename_in_mine', return_value=meta) as rename:
+            response = self.client.patch('/api/books/uploaded_book', json={'name': 'Đổi tên.txt'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['name'], 'Đổi tên.txt')
+            rename.assert_called_once_with('uploaded_book', 'Đổi tên.txt')
+        with patch('catalog.delete_from_mine') as delete:
+            self.assertEqual(self.client.delete('/api/books/uploaded_book').status_code, 200)
+            delete.assert_called_once_with('uploaded_book')
+
+    def test_google_status_endpoint(self):
+        with patch('catalog.google_status', return_value={'ok': True, 'expiresIn': 60, 'canWrite': True}):
+            self.assertTrue(self.client.get('/api/google/status').json()['canWrite'])
 
     def test_web_links(self):
         self.assertIsNone(main.shortcut(b'URL=javascript:alert(1)'))

@@ -215,6 +215,68 @@ async function loadResults(ticket) {
     retry(status, e, () => browse(path))
   }
 }
+const uploadButton = $('#upload-book')
+const uploadInput = $('#book-file')
+
+function uploadOne(file) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/books?name=' + encodeURIComponent(file.name))
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.timeout = 15 * 60 * 1000
+    xhr.upload.onprogress = (event) => {
+      const percent = event.lengthComputable ? ' ' + Math.round((event.loaded / event.total) * 100) + '%' : ''
+      status.textContent = 'Đang tải lên ' + file.name + percent
+    }
+    xhr.onload = () => {
+      let data = null
+      try {
+        data = JSON.parse(xhr.responseText)
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && data) resolve(data)
+      else reject(new Error(data?.detail || 'Chưa tải lên được (' + xhr.status + ').'))
+    }
+    xhr.onerror = () => reject(new Error('Mất kết nối khi tải lên.'))
+    xhr.ontimeout = () => reject(new Error('Tải lên quá lâu. Hãy thử lại.'))
+    xhr.send(file)
+  })
+}
+
+async function uploadFiles(files) {
+  if (staticSite || !files.length) return
+  uploadButton.disabled = true
+  const uploaded = []
+  const errors = []
+  for (const file of files) {
+    try {
+      uploaded.push(await uploadOne(file))
+    } catch (error) {
+      errors.push(file.name + ': ' + error.message)
+    }
+  }
+  uploadButton.disabled = false
+  if (uploaded.length && roots) {
+    try {
+      shelf = await api('shelf')
+    } catch {}
+    if (personal() && path.length === 1) await loadResults(++request)
+  }
+  const parts = []
+  if (uploaded.length) parts.push('Đã tải lên Sách của tôi: ' + uploaded.map((item) => item.name).join(', '))
+  parts.push(...errors)
+  if (parts.length) status.textContent = parts.join(' · ')
+}
+
+if (uploadButton && uploadInput) {
+  uploadButton.hidden = uploadInput.hidden = staticSite
+  uploadButton.onclick = () => uploadInput.click()
+  uploadInput.onchange = () => {
+    const files = [...uploadInput.files]
+    uploadInput.value = ''
+    uploadFiles(files)
+  }
+}
+
 $('#mine').onclick = () => browse([roots.private])
 $('#library').onclick = () => browse([roots.shared])
 export async function showBooks() {

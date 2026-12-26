@@ -17,6 +17,8 @@ watching.json
 watching.lock
 sources.json
 playlists.json
+google-token.json
+tmp/
 
 # Bí mật: tạo lại từ các file *.example
 .env

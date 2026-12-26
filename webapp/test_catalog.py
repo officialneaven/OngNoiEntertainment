@@ -1,6 +1,8 @@
 """Offline contract tests for Drive restrictions, paging and the playlist snapshot."""
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -23,7 +25,12 @@ class CatalogTest(unittest.TestCase):
         sample = [p for p in json.loads((c.BASE / "playlists.example.json").read_text(encoding="utf8"))
                   if not p.get("hidden")]
         self.enterContext(patch.object(c, "playlists", return_value=sample))
-        for name, value in {"_metadata": {}, "_index": {}, "_cache": {}, "_access": None, "_token_error": None,
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.token_file = self.tmp / "google-token.json"
+        for name, value in {"_metadata": {}, "_index": {}, "_cache": {}, "_access": None,
+                            "_expires": 0.0, "_saved": None, "_dead": None, "TOKEN_FILE": self.token_file,
                             "_family": {}, "_family_running": False, "_family_partial": False, "_family_refresh": 0,
                             "_next_refresh": 0, "_running": False, "_incomplete": False}.items():
             stub = patch.object(c, name, value)
@@ -155,13 +162,43 @@ class CatalogTest(unittest.TestCase):
         self.assertTrue(result["files"])
         self.assertEqual(result["files"][0]["source"], "youtube")
 
-    def test_token_refresh_uses_one_retry_without_file_writes(self):
-        saved = {"client_id": "test", "client_secret": "secret", "access_token": "expired",
-                 "refresh_token": "refresh"}
+    def test_token_refresh_proactive_and_persisted(self):
+        saved = {"client_id": "test", "client_secret": "secret", "access_token": "old",
+                 "refresh_token": "refresh", "expires_at": 1}
+        calls = []
+
         def mock(request):
+            calls.append((request.url.path, request.headers.get("Authorization")))
             if request.url.path == "/token":
-                return httpx.Response(200, json={"access_token": "fresh"})
-            if request.headers["Authorization"] == "Bearer expired":
+                self.assertIn("grant_type=refresh_token", request.content.decode())
+                return httpx.Response(200, json={
+                    "access_token": "fresh", "expires_in": 3600,
+                    "scope": c.DRIVE_SCOPE + " https://www.googleapis.com/auth/youtube"})
+            self.assertEqual(request.headers["Authorization"], "Bearer fresh")
+            return httpx.Response(200, json={"files": []})
+
+        with httpx.Client(transport=httpx.MockTransport(mock)) as client, \
+             patch("catalog._client", client), patch("catalog.Path.read_text", return_value=json.dumps(saved)):
+            self.assertEqual(c.list_folder(c.MYBOOK_FOLDER), [])
+            self.assertEqual(c.list_folder(c.MYBOOK_FOLDER), [])
+        self.assertEqual([path for path, _ in calls].count("/token"), 1)
+        runtime = json.loads(self.token_file.read_text(encoding="utf-8"))
+        self.assertEqual(runtime["access_token"], "fresh")
+        self.assertNotIn("client_secret", runtime)
+        status = c.google_status()
+        self.assertEqual((status["ok"], status["canWrite"]), (True, True))
+
+    def test_token_401_refreshes_once(self):
+        saved = {"client_id": "test", "client_secret": "secret", "access_token": "old",
+                 "refresh_token": "refresh", "expires_at": 9999999999}
+        refreshes = 0
+
+        def mock(request):
+            nonlocal refreshes
+            if request.url.path == "/token":
+                refreshes += 1
+                return httpx.Response(200, json={"access_token": "fresh", "expires_in": 3600})
+            if request.headers.get("Authorization") == "Bearer old":
                 return httpx.Response(401)
             self.assertEqual(request.headers["Authorization"], "Bearer fresh")
             return httpx.Response(200, json={"files": []})
@@ -169,7 +206,51 @@ class CatalogTest(unittest.TestCase):
         with httpx.Client(transport=httpx.MockTransport(mock)) as client, \
              patch("catalog._client", client), patch("catalog.Path.read_text", return_value=json.dumps(saved)):
             self.assertEqual(c.list_folder(c.MYBOOK_FOLDER), [])
-            self.assertEqual(c._token("expired"), "fresh")
+            self.assertEqual(c._token(), "fresh")
+        self.assertEqual(refreshes, 1)
+
+    def test_token_invalid_grant_reports_login(self):
+        saved = {"client_id": "test", "client_secret": "secret", "access_token": "old",
+                 "refresh_token": "refresh", "expires_at": 1}
+
+        def mock(request):
+            return httpx.Response(400, json={"error": "invalid_grant"})
+
+        with httpx.Client(transport=httpx.MockTransport(mock)) as client, \
+             patch("catalog._client", client), patch("catalog.Path.read_text", return_value=json.dumps(saved)):
+            with self.assertRaises(HTTPException) as error:
+                c.list_folder(c.MYBOOK_FOLDER)
+            status = c.google_status()
+        self.assertEqual(error.exception.status_code, 401)
+        self.assertIn("đăng nhập lại", error.exception.detail)
+        self.assertFalse(status["ok"])
+        self.assertIn("đăng nhập lại", status["error"])
+
+    def test_token_network_error_is_temporary(self):
+        saved = {"client_id": "test", "client_secret": "secret", "access_token": "old",
+                 "refresh_token": "refresh", "expires_at": 1}
+
+        def mock(request):
+            raise httpx.ConnectError("offline")
+
+        with httpx.Client(transport=httpx.MockTransport(mock)) as client, \
+             patch("catalog._client", client), patch("catalog.Path.read_text", return_value=json.dumps(saved)):
+            with self.assertRaises(HTTPException) as error:
+                c.list_folder(c.MYBOOK_FOLDER)
+            self.assertIsNone(c._dead)
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertIn("thử lại", error.exception.detail)
+
+    def test_google_status_scope_canwrite(self):
+        saved = {"client_id": "t", "client_secret": "s", "access_token": "ok", "refresh_token": "r",
+                 "expires_at": 9999999999, "scope": "https://www.googleapis.com/auth/drive.readonly"}
+        with patch("catalog.Path.read_text", return_value=json.dumps(saved)):
+            self.assertIs(c.google_status()["canWrite"], False)
+        c._saved = None
+        c._access = None
+        saved["scope"] = c.DRIVE_SCOPE + " https://www.googleapis.com/auth/youtube"
+        with patch("catalog.Path.read_text", return_value=json.dumps(saved)):
+            self.assertIs(c.google_status()["canWrite"], True)
 
     @patch("catalog._token", return_value="test")
     def test_download_limit_even_without_content_length(self, _):
@@ -182,23 +263,100 @@ class CatalogTest(unittest.TestCase):
                 c._request("/file", {"alt": "media"}, binary=True)
             self.assertEqual(error.exception.status_code, 413)
 
-    def test_token_error_reports_reason_without_leaking_secrets(self):
+    def test_upload_to_mine_resumable(self):
+        path = self.tmp / "Truyện.txt"
+        path.write_bytes(b"abcdefgh")
+        puts = []
+
+        def mock(request):
+            if request.method == "GET":
+                return httpx.Response(200, json={"files": []})
+            if request.method == "POST" and request.url.path.endswith("/files"):
+                self.assertEqual(request.url.params["uploadType"], "resumable")
+                self.assertEqual(json.loads(request.content), {"name": "Truyện.txt", "parents": [c.MYBOOK_FOLDER]})
+                return httpx.Response(200, headers={
+                    "location": "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=x"})
+            if request.method == "PUT":
+                puts.append(request.headers["content-range"])
+                if len(puts) == 1:
+                    return httpx.Response(308, headers={"range": "bytes=0-3"})
+                return httpx.Response(200, json={
+                    "id": "newbook1234", "name": "Truyện.txt", "mimeType": "text/plain", "size": "8"})
+            return httpx.Response(500)
+
+        with httpx.Client(transport=httpx.MockTransport(mock)) as client, \
+             patch("catalog._client", client), patch("catalog._token", return_value="test"), \
+             patch("catalog._UPLOAD_CHUNK", 4):
+            result = c.upload_to_mine(path, "Truyện.txt")
+        self.assertEqual(result["id"], "newbook1234")
+        self.assertEqual(puts, ["bytes 0-3/8", "bytes 4-7/8"])
+
+    def test_upload_unique_name_and_validation(self):
+        self.assertEqual(c.validate_book_name("  Truyện.TXT "), "Truyện.TXT")
+        self.assertEqual(c.validate_book_name("C:\\sách\\Truyện.epub"), "Truyện.epub")
+        self.assertEqual(c._unique_name("Truyện.txt", [{"name": "Truyện.txt", "isFolder": False}]), "Truyện (2).txt")
+        for bad in ("Truyện.exe", "../", ".txt", ""):
+            with self.assertRaises(HTTPException):
+                c.validate_book_name(bad)
+
+    def test_upload_permission_error(self):
+        path = self.tmp / "Sách.txt"
+        path.write_bytes(b"x")
+
+        def mock(request):
+            if request.method == "GET":
+                return httpx.Response(200, json={"files": []})
+            return httpx.Response(403, json={"error": {"errors": [{"reason": "insufficientPermissions"}]}})
+
+        with httpx.Client(transport=httpx.MockTransport(mock)) as client, \
+             patch("catalog._client", client), patch("catalog._token", return_value="test"):
+            with self.assertRaises(HTTPException) as error:
+                c.upload_to_mine(path, "Sách.txt")
+        self.assertEqual(error.exception.status_code, 403)
+        self.assertIn("quyền ghi", error.exception.detail)
+
+    def test_rename_and_delete_require_mine(self):
+        info = {"id": BOOK, "name": "Sách.txt", "mimeType": "text/plain", "size": "3", "isFolder": False}
+        parents = {"/" + BOOK: [c.MYBOOK_FOLDER]}
+
+        def fake_request(path, params):
+            return {"id": path.strip("/"), "parents": parents.get(path, []), "trashed": False}
+
+        def mock(request):
+            if request.method == "PATCH":
+                self.assertEqual(json.loads(request.content), {"name": "Mới.txt"})
+                return httpx.Response(200, json={"id": BOOK, "name": "Mới.txt", "mimeType": "text/plain", "size": "3"})
+            if request.method == "DELETE":
+                return httpx.Response(204)
+            return httpx.Response(500)
+
+        with patch("catalog.get_file", return_value=info), patch("catalog._request", side_effect=fake_request), \
+             patch("catalog._token", return_value="test"), \
+             httpx.Client(transport=httpx.MockTransport(mock)) as client, patch("catalog._client", client):
+            self.assertEqual(c.rename_in_mine(BOOK, "Mới.txt")["name"], "Mới.txt")
+            c.delete_from_mine(BOOK)
+        parents["/" + BOOK] = [c.LIB_FOLDER]
+        with patch("catalog.get_file", return_value=info), patch("catalog._request", side_effect=fake_request):
+            with self.assertRaises(HTTPException) as error:
+                c.delete_from_mine(BOOK)
+            self.assertEqual(error.exception.status_code, 403)
+
+    def test_check_token_reports_reason_without_leaking_secrets(self):
         saved = {"client_id": "cid", "client_secret": "top-secret-val", "refresh_token": "refresh-secret-val"}
+
         def reject(request):
             return httpx.Response(400, json={"error": "invalid_grant", "error_description": "Token has been expired or revoked."})
 
-        with patch.object(c, "cloud", saved), \
-             patch.object(c, "_client", httpx.Client(transport=httpx.MockTransport(reject))):
+        with patch.object(c, "cloud", saved),              patch.object(c, "_client", httpx.Client(transport=httpx.MockTransport(reject))):
             ok, reason = c.check_token()
             self.assertFalse(ok)
             self.assertIn("invalid_grant", reason)
             self.assertNotIn("top-secret-val", reason)
             self.assertNotIn("refresh-secret-val", reason)
 
-    def test_token_error_when_missing_config_fields(self):
+    def test_check_token_reports_missing_config_fields(self):
         with patch.object(c, "cloud", {"client_id": "cid"}):
             ok, reason = c.check_token()
             self.assertFalse(ok)
             self.assertIn("client_secret", reason)
             self.assertIn("refresh_token", reason)
-
