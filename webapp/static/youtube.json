@@ -1,37 +1,5 @@
 [
   {
-    "name": "Nhạc Việt Nam",
-    "id": "PLAI8qjtG_Upg",
-    "cover": 0,
-    "items": [
-      {
-        "id": "a5G8QotQkO4",
-        "title": "Em ơi Hà Nội phố (Hồng Nhung)",
-        "poster": "/static/hanoi.webp"
-      },
-      {
-        "id": "X1YcZ9rQpts",
-        "title": "Hà Nội mùa vắng những cơn mưa (Hồng Nhung)"
-      },
-      {
-        "id": "4r1v0TGwM50",
-        "title": "IM LẶNG ĐÊM HÀ NỘI"
-      },
-      {
-        "id": "fsQPFynTwVI",
-        "title": "Khúc Mùa Thu - NSND Lê Dung -  St NS Phú Quang - Album Mới thôi...mà đã một đời"
-      },
-      {
-        "id": "7v9ABoXp0oo",
-        "title": "Một Ngày Mùa Đông - Mỹ Tâm"
-      },
-      {
-        "id": "KHFA6WHXJu0",
-        "title": "Ngọn Nến - Z (Phú Quang - Quang Lý)"
-      }
-    ]
-  },
-  {
     "name": "Nhạc Nga",
     "id": "PLU6Ypw18zbTk",
     "cover": 1,
