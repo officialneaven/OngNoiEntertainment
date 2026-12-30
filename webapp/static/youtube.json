@@ -96,6 +96,10 @@
         "title": "Sotto le Stelle di Napoli 🌙 A Dreamy 1960s Italian Love Song | Naples Song  (Official Music Video)"
       },
       {
+        "id": "V6v6dJSLs6A",
+        "title": "La Chiesa Vuota - Romanticist Reverie, A Musical Poetic Study | Sofia's Love Poems"
+      },
+      {
         "id": "0bAN0Bqunrk",
         "title": "Tra la Neve Bianca, Cortina ❄️A 1960s Italian Winter Romance Inspired by Snowy Slopes (Music Video)"
       }
@@ -341,10 +345,6 @@
         "title": "Ricky Martin - Pégate"
       },
       {
-        "id": "Si3CF-BqgkA",
-        "title": "CABALLO VIEJO  -  ROBERTO TORRES"
-      },
-      {
         "id": "JluQoTEg2gU",
         "title": "Ricky Martin - Adiós (Spanish/French) (Official Video)"
       },
@@ -355,10 +355,6 @@
       {
         "id": "t6omUxqhG78",
         "title": "Santana - Corazon Espinado (Official Video) ft. Mana"
-      },
-      {
-        "id": "kKtLFm27uKY",
-        "title": "CABALLERO - Orchestra Mario Riccardi - Borgatti Edizioni Musicali"
       },
       {
         "id": "KCt1GFiCaso",
@@ -378,11 +374,11 @@
       },
       {
         "id": "w_HUXNyOVy8",
-        "title": "Puerto Candelaria - Où Sont Tous Mes Amants [Video oficial]"
+        "title": "Puerto Candelaria - Où Sont Tous Mes Amants [Video oficial] | Cantina La Foule"
       },
       {
         "id": "u8MaKUsic2s",
-        "title": "Puerto Candelaria - Love Trail (Official video)"
+        "title": "Puerto Candelaria - Senderito de Amor [Video Oficial]"
       },
       {
         "id": "kItRyRv0uJM",
@@ -391,10 +387,6 @@
       {
         "id": "5i4KJrkUDA0",
         "title": "Udo Wenders - Amada Mia Amore Mio"
-      },
-      {
-        "id": "2dezLv9I-Gs",
-        "title": "Bruno & Marrone, Chitãozinho & Xororó - Vá Pro Inferno Com Seu Amor / Galopeira (Galopera) (Ao Vivo)"
       }
     ]
   },
@@ -523,44 +515,28 @@
     "cover": 7,
     "items": [
       {
-        "id": "0lR9s3bnaHI",
-        "title": "AMERÒ | Soulful Downtempo Romance | LAURITTA ROSE"
-      },
-      {
         "id": "nYAumq7PooI",
         "title": "KIANZO - La Favorita (Original Mix)"
-      },
-      {
-        "id": "IJXP57CRr5s",
-        "title": "LEOAMOR - BELLISSIMA"
       },
       {
         "id": "7r09Kc6I9tE",
         "title": "L’ULTIMO BALLO | LAST DANCE | Dark Accordion Melodic Techno"
       },
       {
-        "id": "HFodMA7VjFA",
-        "title": "Luna Sul Mare™ (Concerto) Single - Anima Clara | Original Italian Music"
-      },
-      {
-        "id": "euq0any8Xgw",
-        "title": "N Ø V A R E I – Dimmi Adesso"
-      },
-      {
-        "id": "91zG0Thn1_c",
-        "title": "N Ø V A R E I – Sono Viva"
-      },
-      {
         "id": "DjP-72xW0Lk",
         "title": "N Ø V A R E I – Sotto la Pelle"
       },
       {
-        "id": "mDN2UbXxDhI",
-        "title": "Rosso Positano (1960s Version) | Casa House Italiano — Italian Deep House (Lyrics Video)"
+        "id": "HFodMA7VjFA",
+        "title": "Luna Sul Mare™ (Concerto) Single - Anima Clara | Original Italian Music"
       },
       {
         "id": "V6v6dJSLs6A",
         "title": "La Chiesa Vuota - Romanticist Reverie, A Musical Poetic Study | Sofia's Love Poems"
+      },
+      {
+        "id": "euq0any8Xgw",
+        "title": "N Ø V A R E I – Dimmi Adesso"
       }
     ]
   },
